@@ -1,0 +1,833 @@
+====================================================================================================
+                        VAYUPAK CIRCULAR LETTERS & PUBLIC DOCUMENTS SYSTEM
+                                    BACKEND HANDOFF SPECIFICATION
+                                   (เอกสารส่งมอบสำหรับ Backend Developer)
+====================================================================================================
+เอกสารนี้จัดทำขึ้นจากการตรวจสอบ Source Code ของ Frontend ทั้งโปรเจกต์อย่างละเอียด
+เพื่อให้ Backend Developer สามารถออกแบบ Database และพัฒนา RESTful API ได้อย่างแม่นยำ ครบถ้วน 100%
+โดย Frontend ที่พัฒนาเสร็จแล้ว ไม่จำเป็นต้องแก้ไข Source Code, UI หรือ Configuration ซ้ำซ้อน
+
+วันที่จัดทำ: 16 พฤศจิกายน 2569
+ตำแหน่งจัดเก็บ: /BACKEND_HANDOFF.txt (Project Root Directory)
+
+----------------------------------------------------------------------------------------------------
+สารบัญ (TABLE OF CONTENTS)
+----------------------------------------------------------------------------------------------------
+1. PROJECT OVERVIEW
+2. COMPLETE API INVENTORY
+3. REQUEST JSON SPECIFICATION
+4. RESPONSE JSON SPECIFICATION
+5. AUTHENTICATION & AUTHORIZATION SPECIFICATION
+6. DATA MODELS SPECIFICATION
+7. SEARCH, FILTER & PAGINATION SPECIFICATION
+8. FILE UPLOAD & DOWNLOAD SPECIFICATION
+9. COMPLETE PAGE-TO-API MAPPING
+10. POSTGRESQL DATABASE REQUIREMENTS & SCHEMA DESIGN
+11. API IMPLEMENTATION NOTES
+12. MOCK DATA & MISSING BACKEND REQUIREMENTS
+13. FINAL API CHECKLIST
+
+====================================================================================================
+1. PROJECT OVERVIEW
+====================================================================================================
+1.1 สถาปัตยกรรม Frontend และ Libraries ที่ใช้:
+    - HTML5 / Vanilla JavaScript (ES6+ async/await, Fetch API, DOM API, FileReader, LocalStorage)
+    - CSS Framework: Tailwind CSS v3 (โหลดผ่าน CDN: https://cdn.tailwindcss.com) พร้อม Tailwind Typography & Line-Clamp
+    - Web Fonts: Font Awesome 6.4 (Icons), Google Fonts (Sarabun, Inter, Prompt)
+    - Server Environment: Apache HTTP Server (XAMPP บน Windows)
+    - Template Rendering: PHP (ใช้เป็น Wrapper รวมโครงสร้าง HTML แต่ logic ทั้งหมดเป็น Client-side JavaScript)
+      * โปรเจกต์มีคู่ไฟล์ .php และ .html แบบ Mirror 1:1 ได้แก่:
+        - index.php / index.html
+        - admin.php / admin.html
+        - director.php / director.html
+        - superadmin.php / superadmin.html
+
+1.2 โครงสร้างไดเรกทอรีสำคัญ:
+    c:\xampp2\htdocs\vayupak/
+    |-- index.php / index.html          # หน้าหลักคลังหนังสือเวียนสำหรับประชาชน/บุคคลทั่วไป (Public Portal)
+    |-- admin.php / admin.html          # ระบบจัดการเอกสารสำหรับเจ้าหน้าที่สารบรรณ (Officer Portal)
+    |-- director.php / director.html    # ระบบพิจารณาลงนามอนุมัติสำหรับ ผอ.ส่วน/สำนัก (Director Portal)
+    |-- superadmin.php / superadmin.html# ระบบผู้ดูแลระบบสูงสุด จัดการผู้ใช้ สิทธิ์ และ Master Docs (Super Admin Console)
+    |-- assets/
+    |   |-- css/
+    |   |   `-- custom.css             # สไตล์เพิ่มเติม Animation, Table Layouts, Scrollbars
+    |   |-- data/
+    |   |   `-- documents.json         # Static Seed Mock Data สำหรับเอกสารเริ่มต้น (14 รายการ)
+    |   |-- js/
+    |   |   `-- app.js                 # Business Logic หน้า Public (index.php) ค้นหา, กรอง, สถิติ, Bookmark
+    |   `-- images/
+    |       |-- logo.png / logo.svg    # ตราสัญลักษณ์กระทรวงการคลัง (Vayupak Bird)
+    `-- img/
+        `-- Ministry.webp              # ภาพส่วนหัวกระทรวงการคลัง
+
+1.3 วิธีการ Run โปรเจกต์ใน Local:
+    - เปิดโปรแกรม XAMPP Control Panel แล้ว Start "Apache"
+    - เปิดเว็บเบราว์เซอร์ เข้าใช้งานผ่าน URL:
+      * ประชาชน/บุคคลทั่วไป:   http://localhost/vayupak/index.php
+      * เจ้าหน้าที่สารบรรณ:      http://localhost/vayupak/admin.php
+      * ผู้อำนวยการส่วน/สำนัก:     http://localhost/vayupak/director.php
+      * ผู้ดูแลระบบสูงสุด:         http://localhost/vayupak/superadmin.php
+
+1.4 วิธี Build โปรเจกต์:
+    - โปรเจกต์เป็น Pure Vanilla JS + Tailwind CDN จึงไม่ต้อง Compile หรือ Build Step (No Webpack / Vite / npm build)
+
+1.5 Environment Variables ที่เกี่ยวข้องกับ API:
+    - ใน Source Code ปัจจุบัน "ไม่พบไฟล์ .env หรือ config.js สำหรับระบุ Base API URL"
+    - แนะนำให้ Backend จัดทำ config.js หรือระบุ Base URL เช่น `window.API_BASE_URL = '/api/v1';`
+
+1.6 สถานะ Mock Data ในปัจจุบัน:
+    - ปัจจุบัน Frontend ทั้งหมดทำงานผ่าน Browser LocalStorage และ Static JSON:
+      * 'assets/data/documents.json' : ไฟล์ JSON ตัวอย่างตั้งต้น
+      * 'vayupak_admin_docs'        : เอกสารในระบบที่บันทึกโดยเจ้าหน้าที่/ผอ./ซุปเปอร์แอดมิน
+      * 'vayupak_director_docs'     : เอกสารในคิวพิจารณาลงนามของ ผอ.สำนัก
+      * 'vayupak_trash_docs'        : เอกสารในถังขยะ (Soft Delete)
+      * 'vayupak_users'             : ข้อมูลบัญชีผู้ใช้งาน สิทธิ์ และสถานะ (Super Admin)
+      * 'vayupak_audit_logs'        : ประวัติการปฏิบัติงาน (Audit Trail)
+      * 'vayupak_starred'           : รายการเอกสารที่กดติดดาวไว้ (หน้า Public)
+
+====================================================================================================
+2. COMPLETE API INVENTORY
+====================================================================================================
+จากการวิเคราะห์ Event, Handler, State, Modal และ Form ในทุกหน้าจอ สรุปรายการ API ที่ Frontend ต้องใช้จำนวน 18 เส้น ดังนี้:
+
+----------------------------------------------------------------------------------------------------
+[หมวด A: การยืนยันตัวตน และจัดการโปรไฟล์ (Auth & Users)]
+----------------------------------------------------------------------------------------------------
+1. API Name: Auth Login
+   - Method: POST
+   - Endpoint: /api/v1/auth/login
+   - Page/Component: Login Modal / Redirect Guard
+   - Purpose: ยืนยันตัวตนผู้ใช้งานด้วย Username/Password รับ JWT Token และ User Profile
+   - Auth Required: No
+   - Headers: Content-Type: application/json
+   - Request Body: { "username": "...", "password": "..." }
+   - Expected Response: 200 OK พร้อม JWT token และ Object user
+   - Error Response: 401 Unauthorized { "success": false, "message": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" }
+
+2. API Name: Get Current User Profile
+   - Method: GET
+   - Endpoint: /api/v1/auth/me
+   - Page/Component: Header Profile Dropdown, Account Tab (ทุกหน้า)
+   - Purpose: ดึงข้อมูลโปรไฟล์ผู้ใช้งานปัจจุบัน สิทธิ์ สังกัดสำนัก/กอง
+   - Auth Required: Yes
+   - Headers: Authorization: Bearer <TOKEN>
+   - Expected Response: 200 OK ข้อมูลผู้ใช้
+
+3. API Name: Update User Profile
+   - Method: PUT
+   - Endpoint: /api/v1/users/profile
+   - Page/Component: Tab "บัญชีผู้ใช้" (admin.php, director.php, superadmin.php)
+   - Purpose: แก้ไขข้อมูลส่วนตัว เช่น ชื่อ-นามสกุล, เบอร์โทร, อีเมล, สังกัด
+   - Auth Required: Yes
+   - Request Body: { "name": "...", "email": "...", "phone": "...", "department": "...", "position": "..." }
+
+4. API Name: Get Users List (Super Admin)
+   - Method: GET
+   - Endpoint: /api/v1/superadmin/users
+   - Page/Component: superadmin.php -> Tab "ผู้ใช้งาน & สิทธิ์"
+   - Purpose: ดึงรายชื่อผู้ใช้งานทั้งหมด พร้อมสิทธิ์และสถานะ Active/Suspended
+   - Auth Required: Yes (Role: superadmin)
+   - Query Params: search, department, role, status
+
+5. API Name: Create User (Super Admin)
+   - Method: POST
+   - Endpoint: /api/v1/superadmin/users
+   - Page/Component: superadmin.php -> Modal "เพิ่มผู้ใช้งานใหม่"
+   - Purpose: สร้างบัญชีผู้ใช้งานใหม่ กำหนดสิทธิ์รายฟังก์ชัน (Permissions Checklist)
+   - Auth Required: Yes (Role: superadmin)
+
+6. API Name: Update User (Super Admin)
+   - Method: PUT
+   - Endpoint: /api/v1/superadmin/users/{id}
+   - Page/Component: superadmin.php -> Modal "แก้ไขผู้ใช้งาน"
+   - Purpose: แก้ไขข้อมูลผู้ใช้ บทบาท และสิทธิ์การใช้งาน
+
+7. API Name: Reset User Password (Super Admin)
+   - Method: POST
+   - Endpoint: /api/v1/superadmin/users/{id}/reset-password
+   - Page/Component: superadmin.php -> Modal "รีเซ็ตรหัสผ่าน"
+   - Purpose: สร้างรหัสผ่านชั่วคราว และส่งแจ้งเตือนทางอีเมล
+
+----------------------------------------------------------------------------------------------------
+[หมวด B: การจัดการเอกสาร และการเผยแพร่ (Documents Management)]
+----------------------------------------------------------------------------------------------------
+8. API Name: Get Public Documents
+   - Method: GET
+   - Endpoint: /api/v1/documents/public
+   - Page/Component: index.php (Public Portal)
+   - Purpose: ดึงรายการเอกสารที่ได้รับอนุมัติและเผยแพร่แล้ว (is_published = true)
+   - Auth Required: No
+   - Query Params: page, limit, search, category, department, urgency, year, sort
+
+9. API Name: Get Admin Documents
+   - Method: GET
+   - Endpoint: /api/v1/documents
+   - Page/Component: admin.php, superadmin.php -> Tab คลังเอกสาร
+   - Purpose: ดึงรายการเอกสารทั้งหมดในสังกัด หรือทุกหน่วยงาน (ตาม Role)
+   - Auth Required: Yes
+   - Query Params: page, limit, search, category, department, urgency, status
+
+10. API Name: Get Document Detail
+    - Method: GET
+    - Endpoint: /api/v1/documents/{id}
+    - Page/Component: Document View Modal (index.php, admin.php, director.php, superadmin.php)
+    - Purpose: ดึงรายละเอียดเอกสารฉบับเต็มเพื่อแสดงผลใน Popup หรือเปิดอ่าน
+
+11. API Name: Create Document
+    - Method: POST
+    - Endpoint: /api/v1/documents
+    - Page/Component: Form "การสร้างเอกสารดาวน์โหลด" (admin.php, director.php)
+    - Purpose: บันทึกเอกสารฉบับใหม่เข้าสู่ระบบ พร้อมกำหนดโหมดปฏิทิน และการส่งขออนุมัติ
+    - Auth Required: Yes (Role: officer, director, superadmin)
+
+12. API Name: Update Document
+    - Method: PUT
+    - Endpoint: /api/v1/documents/{id}
+    - Page/Component: Edit Document Form/Modal (admin.php, director.php, superadmin.php)
+    - Purpose: แก้ไขรายละเอียดเอกสาร ไฟล์แนบ ขอบเขตการแสดงผล
+
+13. API Name: Quick Toggle Status (Publish / Pin)
+    - Method: PATCH
+    - Endpoint: /api/v1/documents/{id}/status
+    - Page/Component: Toggle Switch ในตารางเอกสาร (admin.php, superadmin.php)
+    - Purpose: เปิด/ปิดการเผยแพร่ (is_published) หรือปักหมุด (is_pinned) ทันที
+
+14. API Name: Increment Document Metric (View / Download)
+    - Method: POST
+    - Endpoint: /api/v1/documents/{id}/metrics
+    - Page/Component: index.php (เปิดดู Modal หรือกดดาวน์โหลด)
+    - Purpose: บันทึกสถิติจำนวนครั้งการเข้าชม (views) และจำนวนดาวน์โหลด (downloads)
+    - Auth Required: No
+    - Request Body: { "type": "view" } หรือ { "type": "download" }
+
+----------------------------------------------------------------------------------------------------
+[หมวด C: การลงนามและอนุมัติเอกสาร (Director Approval Workflow)]
+----------------------------------------------------------------------------------------------------
+15. API Name: Get Pending Approvals
+    - Method: GET
+    - Endpoint: /api/v1/director/approvals
+    - Page/Component: director.php (แท็บรอพิจารณาลงนาม และแท็บประวัติการลงนาม)
+    - Purpose: ดึงรายการเอกสารที่ส่งถึง ผอ. ในสำนัก/กองที่ตนเองสังกัด
+    - Auth Required: Yes (Role: director, superadmin)
+    - Query Params: department, status ("pending" | "approved" | "revision")
+
+16. API Name: Director Approval Action
+    - Method: POST
+    - Endpoint: /api/v1/director/approvals/{id}/action
+    - Page/Component: director.php -> Modal ตรวจสอบเอกสาร
+    - Purpose: บันทึกคำสั่งลงนามอนุมัติเผยแพร่ หรือ บันทึกและส่งกลับไปแก้ไขพร้อมเหตุผล
+    - Auth Required: Yes (Role: director, superadmin)
+
+----------------------------------------------------------------------------------------------------
+[หมวด D: ถังขยะและการกู้คืนเอกสาร (Trash & Recovery)]
+----------------------------------------------------------------------------------------------------
+17. API Name: Document Trash Operations
+    - Method: GET, POST, DELETE
+    - Endpoints:
+      * GET    /api/v1/documents/trash                : ดึงรายการเอกสารที่ถูกลบ
+      * POST   /api/v1/documents/{id}/soft-delete     : ย้ายเอกสารเข้าถังขยะ
+      * POST   /api/v1/documents/{id}/recover         : กู้คืนเอกสารกลับสู่ระบบ
+      * DELETE /api/v1/documents/{id}/permanent       : ลบเอกสารถาวร
+      * POST   /api/v1/superadmin/trash/recover-all   : กู้คืนเอกสารทั้งหมด (Super Admin)
+      * DELETE /api/v1/superadmin/trash/empty         : ล้างถังขยะทั้งหมด (Super Admin)
+
+----------------------------------------------------------------------------------------------------
+[หมวด E: บันทึกประวัติและตรวจสอบระบบ (Audit Logs)]
+----------------------------------------------------------------------------------------------------
+18. API Name: Audit Trail Logs
+    - Method: GET, POST
+    - Endpoints:
+      * GET  /api/v1/audit-logs          : ดึงรายการ Audit Log (รองรับการกรองตามวัน/ผู้ใช้/การกระทำ)
+      * POST /api/v1/audit-logs/export   : ส่งออกประวัติเป็นไฟล์ CSV/Excel
+
+====================================================================================================
+3. REQUEST JSON SPECIFICATION
+====================================================================================================
+โครงสร้างข้อมูล Request Body จาก Form จริงใน Source Code:
+
+----------------------------------------------------------------------------------------------------
+3.1 สร้างเอกสารใหม่ (POST /api/v1/documents) - อ้างอิง admin.php (L:2180-2255), director.php (L:2600-2670)
+----------------------------------------------------------------------------------------------------
+```json
+{
+  "category": "ฝึกอบรม/สัมมนา",
+  "doc_type": "file",
+  "display_scope": "both",
+  "link_url": "",
+  "period": "20 พ.ย. 2569 - 22 พ.ย. 2569",
+  "period_start": "2026-11-20",
+  "period_end": "2026-11-22",
+  "period_mode": "range",
+  "doc_no": "กค 0201.2/ว 1150",
+  "title": "ขอความอนุเคราะห์ประชาสัมพันธ์กำหนดการจัดอบรมหลักสูตรการบริหารความเสี่ยงสำหรับผู้บริหารภาครัฐ รุ่นที่ 14",
+  "description": "จัดโดยสำนักบริหารทรัพยากรบุคคล สำหรับข้าราชการระดับชำนาญการขึ้นไป",
+  "note": "ส่งให้ ผอ. พิจารณาลงนามด่วน",
+  "language": "TH",
+  "date_th": "4 พ.ย. 2569",
+  "date": "2026-11-04",
+  "department": "สำนักบริหารทรัพยากรบุคคล",
+  "urgency": "ด่วนที่สุด",
+  "requires_approval": true,
+  "is_pinned": false,
+  "file_name": "ว1150_อบรมบริหารความเสี่ยง.pdf",
+  "file_size": "3.2 MB",
+  "file_data_url": "data:application/pdf;base64,JVBERi0xLjQK..."
+}
+```
+คำอธิบายฟิลด์และการตรวจสอบ (Validation):
+- category (String, Required): ชื่อหมวดหมู่เอกสาร (เช่น "ประกาศ/คำสั่ง", "ฝึกอบรม/สัมมนา", "แต่งตั้งคณะกรรมการ", "หนังสือเวียนทั่วไป", "การเงิน/การคลัง/พัสดุ", "สิทธิประโยชน์/สวัสดิการ")
+- doc_type (String, Required): ชนิดเอกสาร ค่าที่อนุญาต: "file" (ดาวน์โหลดไฟล์) หรือ "link" (URL ลิงก์ภายนอก)
+- display_scope (String, Required): ขอบเขตการแสดงผลบนหน้าเว็บ:
+  * "both" = แสดงทั้ง 2 หน้า (หน้า "หนังสือเวียนทั้งหมด" + แท็บ "หมวดหมู่")
+  * "category_only" = แสดงเฉพาะในหมวดหมู่ที่เลือกเท่านั้น (ไม่แสดงในหน้าทั้งหมด)
+- link_url (String, Optional): ลิงก์ปลายทาง (Required เฉพาะเมื่อ doc_type = "link")
+- period (String, Optional): ข้อความแสดงระยะเวลากิจกรรมภาษาไทย เช่น "20 พ.ย. 2569 - 22 พ.ย. 2569" หรือ "20 พ.ย. 2569" หรือ "ไม่มีกำหนด"
+- period_start (String, Optional): วันที่เริ่มต้น รูปแบบ YYYY-MM-DD
+- period_end (String, Optional): วันที่สิ้นสุด รูปแบบ YYYY-MM-DD
+- period_mode (String, Required): โหมดระยะเวลา: "range" (ช่วงวัน), "single" (วันเดียว), "none" (ไม่ระบุเวลา)
+- doc_no (String, Required): เลขที่หนังสือราชการ (เช่น "กค 0201.2/ว 1150")
+- title (String, Required): ชื่อเรื่อง / ชื่อเอกสารอย่างเป็นทางการ (ต้องไม่ว่างเปล่า)
+- description (String, Optional): สรุปรายละเอียดเนื้อหา
+- note (String, Optional): หมายเหตุแนบท้าย / บันทึกภายใน
+- language (String, Required): ภาษาของเอกสาร: "TH" หรือ "EN" (Default: "TH")
+- date_th (String, Required): วันที่ของหนังสือรูปแบบทางการไทย (เช่น "4 พ.ย. 2569")
+- date (String, Required): วันที่ของหนังสือรูปแบบสากล ISO YYYY-MM-DD
+- department (String, Required): หน่วยงานเจ้าของเรื่อง (เลือกจาก Dropdown รายชื่อสำนัก/กอง)
+- urgency (String, Required): ลำดับชั้นความเร่งด่วน: "ปกติ", "ด่วน", "ด่วนมาก", "ด่วนที่สุด"
+- requires_approval (Boolean, Required): ต้องการส่งให้ ผอ.ส่วน ลงนามอนุมัติก่อนเผยแพร่หรือไม่:
+  * true  => สถานะจะเป็น approval_status = "pending", is_published = false (ส่งเข้าพอร์ทัล ผอ.)
+  * false => สถานะจะเป็น approval_status = "approved", is_published = true (เผยแพร่ทันที)
+- is_pinned (Boolean, Required): ปักหมุดไว้บนสุดหรือไม่ (true/false)
+- file_name (String, Optional): ชื่อไฟล์เดิม (Required เมื่อ doc_type = "file")
+- file_size (String, Optional): ขนาดไฟล์พร้อมหน่วย (เช่น "3.2 MB")
+- file_data_url (String, Optional): ข้อมูลไฟล์ Base64 Data URL (หรือเปลี่ยนเป็น file_id ในการเชื่อม API)
+
+----------------------------------------------------------------------------------------------------
+3.2 การพิจารณาลงนามของ ผอ. (POST /api/v1/director/approvals/{id}/action) - อ้างอิง director.php (L:3350-3430)
+----------------------------------------------------------------------------------------------------
+กรณีที่ 1: ผอ. อนุมัติและลงนามเผยแพร่
+```json
+{
+  "action": "approve",
+  "approval_note": "อนุมัติให้แจ้งเวียนและเผยแพร่บนเว็บไซต์ได้",
+  "signer_name": "นายปริญญา ศิริวัฒน์",
+  "signer_position": "ผู้อำนวยการสำนักบริหารทรัพยากรบุคคล",
+  "is_published": true
+}
+```
+
+กรณีที่ 2: ผอ. บันทึกและส่งกลับไปแก้ไข (Revision Required)
+```json
+{
+  "action": "revision",
+  "approval_note": "ขอให้ปรับแก้กำหนดการรับสมัครให้สอดคล้องกับระเบียบใหม่ และแนบเอกสารผนวก ก. เพิ่มเติม",
+  "signer_name": "นายปริญญา ศิริวัฒน์",
+  "signer_position": "ผู้อำนวยการสำนักบริหารทรัพยากรบุคคล"
+}
+```
+
+----------------------------------------------------------------------------------------------------
+3.3 จัดการผู้ใช้งาน (POST / PUT /api/v1/superadmin/users) - อ้างอิง superadmin.php (L:2130-2200)
+----------------------------------------------------------------------------------------------------
+```json
+{
+  "name": "น.ส. วิวรรธนี ประเสริฐสุข",
+  "username": "wiwanthanee.p",
+  "position": "นักจัดการงานทั่วไปชำนาญการ",
+  "email": "wiwanthanee.p@mof.go.th",
+  "phone": "02-126-5800 ต่อ 1105",
+  "department": "สำนักบริหารกลาง",
+  "role": "officer",
+  "status": "active",
+  "permissions": [
+    "create_doc"
+  ]
+}
+```
+- role: "superadmin" | "director" | "officer" | "viewer"
+- status: "active" | "suspended"
+- permissions (Array of Strings):
+  * "create_doc"       : สร้างเอกสารใหม่
+  * "approve_doc"      : พิจารณาลงนามอนุมัติเอกสาร
+  * "publish_direct"   : เผยแพร่เอกสารขึ้นเว็บไซต์ได้ทันทีโดยไม่ต้องรออนุมัติ
+  * "delete_doc"       : สิทธิ์ลบเอกสาร
+  * "manage_users"     : จัดการบัญชีผู้ใช้และกำหนดสิทธิ์ (Super Admin)
+  * "view_audit"       : ตรวจดูประวัติ Audit Logs
+
+====================================================================================================
+4. RESPONSE JSON SPECIFICATION
+====================================================================================================
+โครงสร้าง Response ที่ Frontend คาดหวังตาม Business Logic:
+
+----------------------------------------------------------------------------------------------------
+4.1 รายการเอกสารหน้า Public (GET /api/v1/documents/public)
+----------------------------------------------------------------------------------------------------
+```json
+{
+  "success": true,
+  "pagination": {
+    "total_items": 14,
+    "total_pages": 2,
+    "current_page": 1,
+    "limit": 8
+  },
+  "stats": {
+    "total_docs": 14,
+    "urgent_docs": 4,
+    "categories": {
+      "all": 14,
+      "ประกาศ/คำสั่ง": 3,
+      "แต่งตั้งคณะกรรมการ": 2,
+      "ฝึกอบรม/สัมมนา": 3,
+      "หนังสือเวียนทั่วไป": 4,
+      "การเงิน/การคลัง/พัสดุ": 2
+    }
+  },
+  "data": [
+    {
+      "id": 1,
+      "doc_no": "กค 0201.2/ว 1092",
+      "title": "ขอความอนุเคราะห์ประชาสัมพันธ์รายละเอียดการรับสมัครบุคคลผู้สมควรได้รับการแต่งตั้งเป็นกรรมการป้องกันและปราบปรามการทุจริตแห่งชาติ (แทนตำแหน่งที่ว่าง)",
+      "category": "แต่งตั้งคณะกรรมการ",
+      "date": "2026-11-04",
+      "date_th": "4 พ.ย. 2569",
+      "department": "สำนักงาน ป.ป.ช.",
+      "urgency": "ด่วนที่สุด",
+      "is_pinned": true,
+      "is_published": true,
+      "display_scope": "both",
+      "doc_type": "file",
+      "period": "4 พ.ย. 2569 - 30 พ.ย. 2569",
+      "period_start": "2026-11-04",
+      "period_end": "2026-11-30",
+      "period_mode": "range",
+      "link_url": null,
+      "file_name": "ว1092_รับสมัครกรรมการปปช.pdf",
+      "file_size": "2.4 MB",
+      "file_url": "/uploads/documents/2026/11/ว1092.pdf",
+      "views": 482,
+      "downloads": 195,
+      "description": "สำนักงานเลขาธิการวุฒิสภา ปฏิบัติหน้าที่สำนักงานเลขาธิการคณะกรรมการสรรหากรรมการป้องกันและปราบปรามการทุจริตแห่งชาติ...",
+      "created_by": "Wiwanthanee",
+      "created_at": "2026-11-04T08:30:00Z",
+      "updated_at": "2026-11-04T08:30:00Z"
+    }
+  ]
+}
+```
+
+----------------------------------------------------------------------------------------------------
+4.2 รายการเอกสารรอพิจารณาของ ผอ. (GET /api/v1/director/approvals)
+----------------------------------------------------------------------------------------------------
+```json
+{
+  "success": true,
+  "counts": {
+    "pending": 2,
+    "approved": 14,
+    "revision": 1
+  },
+  "data": [
+    {
+      "id": 101,
+      "doc_no": "กค 0201.2/ว 1150",
+      "title": "ขอความอนุเคราะห์ประชาสัมพันธ์กำหนดการจัดอบรมหลักสูตรการบริหารความเสี่ยงสำหรับผู้บริหารภาครัฐ รุ่นที่ 14",
+      "category": "ฝึกอบรม/สัมมนา",
+      "department": "สำนักบริหารทรัพยากรบุคคล",
+      "urgency": "ด่วนที่สุด",
+      "date": "2026-11-08",
+      "date_th": "8 พ.ย. 2569",
+      "period": "20 พ.ย. 2569 - 22 พ.ย. 2569",
+      "doc_type": "file",
+      "file_name": "ว1150_อบรมบริหารความเสี่ยงรุ่น14.pdf",
+      "file_size": "3.2 MB",
+      "file_url": "/uploads/documents/2026/11/ว1150.pdf",
+      "created_by": "Wiwanthanee (เจ้าหน้าที่สารบรรณ)",
+      "approval_status": "pending",
+      "description": "สำนักบริหารทรัพยากรบุคคล สป.กค. กำหนดจัดการฝึกอบรม...",
+      "director_note": ""
+    }
+  ]
+}
+```
+
+----------------------------------------------------------------------------------------------------
+4.3 โครงสร้าง Error Response มาตรฐาน
+----------------------------------------------------------------------------------------------------
+```json
+{
+  "success": false,
+  "error_code": "VALIDATION_FAILED",
+  "message": "กรุณาระบุข้อมูลในฟิลด์ที่จำเป็นให้ครบถ้วน",
+  "errors": {
+    "title": "กรุณากรอกชื่อเรื่อง/ชื่อเอกสารอย่างเป็นทางการ",
+    "doc_no": "เลขที่หนังสือราชการซ้ำในระบบ"
+  }
+}
+```
+
+====================================================================================================
+5. AUTHENTICATION & AUTHORIZATION SPECIFICATION
+====================================================================================================
+5.1 สถานะปัจจุบันของ Frontend:
+    - ปัจจุบัน Frontend มีโครงสร้างหน้า Profile และการกำหนดสิทธิ์แบบ Mock ใน LocalStorage ('vayupak_users')
+    - ยังไม่มีหน้า Login Interface แบบ Standalone ใน Folder นี้ แต่มีปุ่มและ Dropdown Profile รองรับผู้ใช้ 3 บทบาทหลัก
+
+5.2 บทบาทผู้ใช้ (User Roles) และขอบเขตสิทธิ์ (Permissions Matrix):
+    1. superadmin (ผู้ดูแลระบบสูงสุด):
+       - สิทธิ์: ควบคุม Master Document ทุกหน่วยงาน, จัดการผู้ใช้ทั้งหมด, รีเซ็ตรหัสผ่าน, กู้คืน/ล้างถังขยะส่วนกลาง, ดูและ Export Audit Log
+    2. director (ผู้อำนวยการส่วน/สำนัก):
+       - สิทธิ์: พิจารณาลงนามอนุมัติเอกสารในสังกัดของตน, ส่งกลับแก้ไขพร้อมบันทึกเหตุผล, แก้ไขเอกสารก่อนอนุมัติ, สร้างเอกสารในนาม ผอ., กู้คืนเอกสารในสำนัก
+    3. officer (เจ้าหน้าที่สารบรรณ):
+       - สิทธิ์: สร้างเอกสารดาวน์โหลด, เลือกส่งขออนุมัติ ผอ. หรือเผยแพร่ทันที (ตามสิทธิ์ publish_direct), จัดการเอกสารในหน่วยงานของตน
+    4. viewer (ผู้ตรวจดูข้อมูล):
+       - สิทธิ์: Read-only อ่านและค้นหาเอกสาร ไม่สามารถแก้ไขหรือลบได้
+
+5.3 ข้อแนะนำในการทำ Authentication API:
+    - แนะนำให้ใช้มาตรฐาน JWT (JSON Web Token) แนบใน HTTP Header:
+      `Authorization: Bearer <TOKEN>`
+    - Token Payload ควรกำหนด:
+      {
+        "sub": "USR-001",
+        "username": "wittawat.p",
+        "role": "superadmin",
+        "department": "ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร",
+        "permissions": ["create_doc", "approve_doc", "publish_direct", "delete_doc", "manage_users", "view_audit"],
+        "exp": 1794796800
+      }
+    - หาก Token หมดอายุ ให้ส่ง HTTP Status 401 Unauthorized เพื่อให้ Frontend ทำการ Redirect ผู้ใช้ไปยังหน้า Login
+
+====================================================================================================
+6. DATA MODELS SPECIFICATION
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+Model 1: Document (เอกสาร / หนังสือเวียน) - Core Entity
+----------------------------------------------------------------------------------------------------
+ฟิลด์ข้อมูลที่ Frontend ใช้งานจริง:
+- id: Integer หรือ String (Unique Identifier)
+- doc_no: String (เลขที่หนังสือราชการ เช่น "กค 0201.2/ว 1092")
+- title: String (ชื่อเรื่อง/ชื่อเอกสารอย่างเป็นทางการ)
+- description: Text (รายละเอียดสรุปย่อของเอกสาร)
+- note: Text (บันทึกหมายเหตุเพิ่มเติม)
+- category: String (ชื่อหมวดหมู่เอกสาร)
+- department: String (ชื่อหน่วยงานเจ้าของเรื่อง เช่น "สำนักบริหารทรัพยากรบุคคล")
+- urgency: Enum ("ปกติ", "ด่วน", "ด่วนมาก", "ด่วนที่สุด")
+- is_pinned: Boolean (สถานะการปักหมุด)
+- is_published: Boolean (สถานะเผยแพร่สู่หน้าเว็บ)
+- display_scope: Enum ("both", "category_only")
+- doc_type: Enum ("file", "link")
+- link_url: String หรือ null (กรณี doc_type = "link")
+- period: String (ข้อความแสดงระยะเวลากิจกรรม)
+- period_start: Date (YYYY-MM-DD) หรือ null
+- period_end: Date (YYYY-MM-DD) หรือ null
+- period_mode: Enum ("range", "single", "none")
+- language: Enum ("TH", "EN")
+- date_th: String (วันที่หนังสือ เช่น "4 พ.ย. 2569")
+- date: Date (YYYY-MM-DD)
+- approval_status: Enum ("pending", "approved", "revision")
+- requires_approval: Boolean
+- director_note: Text (ข้อความหรือเหตุผลที่ ผอ. สั่งการ/ส่งกลับแก้ไข)
+- file_name: String (ชื่อไฟล์แนบ)
+- file_size: String (ขนาดไฟล์ เช่น "2.4 MB")
+- file_url: String (URL สำหรับดาวน์โหลดหรือเปิดดู PDF)
+- file_data_url: Long Text / Base64 (ที่ Frontend ใช้สำหรับ Preview ใน Iframe)
+- views: Integer (จำนวนครั้งที่เปิดดูรายละเอียด)
+- downloads: Integer (จำนวนครั้งที่กดดาวน์โหลด)
+- created_by: String (ชื่อผู้สร้างเอกสาร)
+- updated_by: String (ชื่อผู้แก้ไขล่าสุด)
+- created_at: Timestamp (ISO 8601)
+- updated_at: Timestamp (ISO 8601)
+- deleted_at: Timestamp หรือ null (Soft Delete)
+- deleted_by: String หรือ null
+
+----------------------------------------------------------------------------------------------------
+Model 2: User (ผู้ใช้งานระบบ) - อ้างอิง superadmin.php
+----------------------------------------------------------------------------------------------------
+- id: String หรือ Integer (เช่น "USR-001")
+- username: String (ชื่อผู้ใช้เข้าสู่ระบบ)
+- name: String (ชื่อ-นามสกุลจริง)
+- position: String (ตำแหน่งงานราชการ)
+- department: String (สำนัก/กอง ที่สังกัด)
+- email: String (อีเมล @mof.go.th)
+- phone: String (เบอร์โทรศัพท์ภายใน)
+- role: Enum ("superadmin", "director", "officer", "viewer")
+- roleName: String (ชื่อบทบาทภาษาไทย)
+- permissions: Array of Strings (สิทธิ์การทำงาน)
+- status: Enum ("active", "suspended")
+- lastLogin: String หรือ Timestamp
+
+----------------------------------------------------------------------------------------------------
+Model 3: AuditLog (ประวัติการใช้งานระบบ) - อ้างอิง superadmin.php
+----------------------------------------------------------------------------------------------------
+- id: Integer
+- time: Timestamp (แสดงผลรูปแบบ "10 พ.ย. 2569 13:28:45")
+- user: String (ชื่อผู้ปฏิบัติงาน)
+- action: String (การกระทำ เช่น "เข้าสู่ระบบ", "สร้างเอกสาร", "อนุมัติและลงนาม", "ลบเอกสาร")
+- target: String (เป้าหมาย เช่น เลขที่หนังสือ, ชื่อผู้ใช้)
+- ip: String (หมายเลข IP Address)
+- status: Enum ("success", "failed")
+
+====================================================================================================
+7. SEARCH, FILTER & PAGINATION SPECIFICATION
+====================================================================================================
+7.1 พารามิเตอร์การค้นหาและกรอง (Query Parameters) ที่ Frontend ส่ง:
+    - search: ข้อความค้นหา (Fulltext Search) รองรับ:
+      * ชื่อเรื่อง (title)
+      * เลขที่หนังสือ (doc_no)
+      * หน่วยงาน (department)
+      * ผู้สร้าง (created_by)
+    - category: กรองตามหมวดหมู่ ('all' หรือระบุชื่อหมวด)
+    - department: กรองตามสำนัก/กอง ('all' หรือระบุชื่อสำนัก)
+    - urgency: กรองตามระดับความเร่งด่วน ('all', 'ปกติ', 'ด่วน', 'ด่วนมาก', 'ด่วนที่สุด')
+    - year: กรองตามปีงบประมาณ/ปี พ.ศ. (เช่น '2569', '2568')
+    - sort: การเรียงลำดับ:
+      * 'date-desc': วันที่ล่าสุดก่อน (Default)
+      * 'date-asc': วันที่เก่าสุดก่อน
+      * 'views-desc': ยอดนิยม / มีผู้เข้าชมมากที่สุด
+      * 'downloads-desc': ดาวน์โหลดมากที่สุด
+    - page: หมายเลขหน้าที่ต้องการ (Integer เริ่มจาก 1)
+    - limit: จำนวนรายการต่อหน้า (Frontend ใช้ Default = 8 รายการต่อหน้า)
+
+7.2 พฤติกรรมเมื่อไม่พบผลลัพธ์ (Empty State):
+    - Frontend คาดหวัง Response ที่มี `data: []` และ `total_items: 0`
+    - Frontend จะแสดงไอคอนค้นหาไม่พบ `<i class="fa-solid fa-magnifying-glass"></i>` พร้อมข้อความ "ไม่พบเอกสารที่ค้นหา" และปุ่ม "ล้างตัวกรองทั้งหมด"
+
+====================================================================================================
+8. FILE UPLOAD & DOWNLOAD SPECIFICATION
+====================================================================================================
+8.1 ข้อกำหนดการอัปโหลดไฟล์ (File Upload):
+    - จุดเรียกใช้:
+      * หน้าสร้างเอกสาร (admin.php, director.php)
+      * Modal แก้ไขเอกสารของ ผอ. (director.php)
+      * Modal แก้ไขเอกสารของ Super Admin (superadmin.php)
+    - รูปแบบที่รองรับ: PDF (.pdf), Microsoft Word (.doc, .docx)
+    - ขนาดไฟล์สูงสุด: 50 MB
+    - Method: POST
+    - Content-Type: multipart/form-data
+    - Body Fields:
+      * file: Binary File Data
+      * folder: "documents" หรือ "circulars"
+    - Response ที่ต้องการ:
+      ```json
+      {
+        "success": true,
+        "file": {
+          "file_id": 9821,
+          "file_name": "ว1150_อบรมบริหารความเสี่ยง.pdf",
+          "file_size": "3.2 MB",
+          "file_url": "/storage/uploads/documents/ว1150_อบรมบริหารความเสี่ยง.pdf"
+        }
+      }
+      ```
+
+8.2 การดาวน์โหลดและการแสดงตัวอย่างไฟล์ (Download & Preview):
+    - Preview PDF: Frontend ใช้ `<iframe src="file_url">` ภายใน Modal เพื่อเปิดดูเอกสารแบบ Inline
+    - Download: เมื่อผู้ใช้กดปุ่มดาวน์โหลด จะมี 2 ทางเลือก:
+      1) ให้ URL ส่ง Header: `Content-Disposition: attachment; filename="<file_name>"`
+      2) หรือดาวน์โหลดผ่าน Endpoint: `GET /api/v1/documents/{id}/download`
+
+====================================================================================================
+9. COMPLETE PAGE-TO-API MAPPING
+====================================================================================================
+ตารางความสัมพันธ์ระหว่างหน้าจอและ Endpoint:
+
+| หน้าจอ (Page / File) | ส่วนประกอบ / ฟังก์ชัน (Component) | HTTP Method & Path | จุดประสงค์ |
+|---|---|---|---|
+| index.php (Public) | คลังหนังสือเวียนทั้งหมด | GET /api/v1/documents/public | ดึงเอกสารที่เผยแพร่ ค้นหา/กรอง |
+| index.php (Public) | กล่องนับสถิติ & หมวดหมู่ | GET /api/v1/documents/stats | อัปเดตตัวเลขนับจำนวนเอกสารแต่ละหมวด |
+| index.php (Public) | Modal รายละเอียดเอกสาร | POST /api/v1/documents/{id}/metrics | เพิ่มสถิติยอด View |
+| index.php (Public) | ปุ่มดาวน์โหลด PDF | POST /api/v1/documents/{id}/metrics | เพิ่มสถิติยอด Download |
+| admin.php (Officer) | ตารางเอกสารในสำนัก | GET /api/v1/documents | แสดงรายการเอกสารที่ตนเองบันทึก |
+| admin.php (Officer) | ฟอร์มสร้างเอกสารใหม่ | POST /api/v1/documents | บันทึกเอกสารฉบับใหม่เข้าสู่ระบบ |
+| admin.php (Officer) | สวิตช์เผยแพร่ / ปักหมุด | PATCH /api/v1/documents/{id}/status | สลับเปิด/ปิดสถานะเอกสาร |
+| admin.php (Officer) | ปุ่มลบเอกสาร (เดี่ยว/กลุ่ม) | POST /api/v1/documents/{id}/soft-delete | ย้ายเอกสารไปยังถังขยะ |
+| admin.php (Officer) | ถังขยะ & ประวัติการลบ | GET /api/v1/documents/trash | แสดงรายการในถังขยะ |
+| admin.php (Officer) | ปุ่มกู้คืนเอกสาร | POST /api/v1/documents/{id}/recover | กู้คืนเอกสารกลับสู่ระบบ |
+| admin.php (Officer) | ปุ่มลบถาวร | DELETE /api/v1/documents/{id}/permanent | ลบเอกสารออกจากระบบถาวร |
+| director.php (Director) | คิวเอกสารรอลงนาม | GET /api/v1/director/approvals | ดึงรายการรอพิจารณา (pending) |
+| director.php (Director) | ประวัติการลงนาม | GET /api/v1/director/approvals?status=approved | ดึงรายการที่ ผอ. ลงนามแล้ว |
+| director.php (Director) | Modal อนุมัติ / ส่งกลับ | POST /api/v1/director/approvals/{id}/action | บันทึกคำสั่งอนุมัติหรือส่งกลับแก้ไข |
+| director.php (Director) | ฟอร์มสร้างเอกสารในนาม ผอ. | POST /api/v1/documents | สร้างเอกสารและอนุมัติทันที |
+| superadmin.php (Super) | ตารางผู้ใช้งาน & สิทธิ์ | GET /api/v1/superadmin/users | แสดงรายชื่อผู้ใช้และสิทธิ์ |
+| superadmin.php (Super) | Modal เพิ่ม/แก้ไขผู้ใช้ | POST, PUT /api/v1/superadmin/users | บันทึกข้อมูลบัญชีและชุดสิทธิ์ |
+| superadmin.php (Super) | ตาราง Master Documents | GET /api/v1/superadmin/documents | ควบคุมเอกสารทุกสำนัก/กอง |
+| superadmin.php (Super) | Audit Trail Console | GET /api/v1/audit-logs | แสดงประวัติการทำงานของทุก User |
+| superadmin.php (Super) | การกู้คืนขยะส่วนกลาง | POST /api/v1/superadmin/trash/recover-all | กู้คืนเอกสารทั้งหมดจากทุกหน่วยงาน |
+| superadmin.php (Super) | ล้างถังขยะส่วนกลาง | DELETE /api/v1/superadmin/trash/empty | ล้างถังขยะทั้งหมดอย่างถาวร |
+
+====================================================================================================
+10. POSTGRESQL DATABASE REQUIREMENTS & SCHEMA DESIGN
+====================================================================================================
+ข้อเสนอแนะโครงสร้างฐานข้อมูล PostgreSQL เพื่อรองรับ Frontend อย่างสมบูรณ์:
+
+----------------------------------------------------------------------------------------------------
+10.1 Schema Definition (DDL)
+----------------------------------------------------------------------------------------------------
+```sql
+-- 1. ตารางหน่วยงาน (Departments)
+CREATE TABLE departments (
+    id SERIAL PRIMARY KEY,
+    code VARCHAR(50) UNIQUE,
+    name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. ตารางหมวดหมู่เอกสาร (Document Categories)
+CREATE TABLE categories (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(150) UNIQUE NOT NULL,
+    color_class VARCHAR(50),
+    is_active BOOLEAN DEFAULT TRUE,
+    sort_order INT DEFAULT 0
+);
+
+-- 3. ตารางผู้ใช้งานระบบ (Users)
+CREATE TABLE users (
+    id VARCHAR(50) PRIMARY KEY, -- เช่น 'USR-001'
+    username VARCHAR(100) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    position VARCHAR(255),
+    email VARCHAR(255) UNIQUE NOT NULL,
+    phone VARCHAR(100),
+    department_id INT REFERENCES departments(id),
+    role VARCHAR(50) NOT NULL, -- 'superadmin', 'director', 'officer', 'viewer'
+    permissions JSONB DEFAULT '[]'::jsonb,
+    status VARCHAR(50) DEFAULT 'active', -- 'active', 'suspended'
+    last_login TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 4. ตารางไฟล์แนบ (Attachments)
+CREATE TABLE attachments (
+    id SERIAL PRIMARY KEY,
+    file_name VARCHAR(255) NOT NULL,
+    file_path TEXT NOT NULL,
+    file_size_text VARCHAR(50), -- เช่น '3.2 MB'
+    file_size_bytes BIGINT,
+    mime_type VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 5. ตารางเอกสาร / หนังสือเวียน (Documents)
+CREATE TABLE documents (
+    id SERIAL PRIMARY KEY,
+    doc_no VARCHAR(100) NOT NULL, -- เลขที่หนังสือ
+    title TEXT NOT NULL,          -- ชื่อเรื่อง
+    description TEXT,             -- รายละเอียด
+    note TEXT,                    -- บันทึกภายใน
+    category_id INT REFERENCES categories(id),
+    department_id INT REFERENCES departments(id),
+    urgency VARCHAR(50) DEFAULT 'ปกติ', -- 'ปกติ', 'ด่วน', 'ด่วนมาก', 'ด่วนที่สุด'
+    doc_type VARCHAR(20) DEFAULT 'file', -- 'file', 'link'
+    display_scope VARCHAR(50) DEFAULT 'both', -- 'both', 'category_only'
+    link_url TEXT,
+    period VARCHAR(255),          -- ข้อความช่วงเวลา เช่น '20 พ.ย. 2569 - 22 พ.ย. 2569'
+    period_start DATE,
+    period_end DATE,
+    period_mode VARCHAR(20) DEFAULT 'none', -- 'range', 'single', 'none'
+    language VARCHAR(10) DEFAULT 'TH',     -- 'TH', 'EN'
+    date_th VARCHAR(100),         -- เช่น '4 พ.ย. 2569'
+    doc_date DATE NOT NULL,       -- วันที่ตามหนังสือ
+    attachment_id INT REFERENCES attachments(id),
+    requires_approval BOOLEAN DEFAULT TRUE,
+    approval_status VARCHAR(50) DEFAULT 'pending', -- 'pending', 'approved', 'revision'
+    director_note TEXT,
+    is_published BOOLEAN DEFAULT FALSE,
+    is_pinned BOOLEAN DEFAULT FALSE,
+    views_count INT DEFAULT 0,
+    downloads_count INT DEFAULT 0,
+    created_by_user_id VARCHAR(50) REFERENCES users(id),
+    updated_by_user_id VARCHAR(50) REFERENCES users(id),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP WITH TIME ZONE, -- สำหรับ Soft Delete
+    deleted_by_user_id VARCHAR(50) REFERENCES users(id)
+);
+
+-- 6. ตารางบันทึกประวัติการตรวจสอบ (Audit Logs)
+CREATE TABLE audit_logs (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id),
+    user_name VARCHAR(255),
+    action VARCHAR(255) NOT NULL,
+    target VARCHAR(255),
+    ip_address VARCHAR(50),
+    status VARCHAR(50) DEFAULT 'success',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- สร้าง Indexes เพื่อประสิทธิภาพในการค้นหา
+CREATE INDEX idx_docs_search ON documents USING gin(to_tsvector('simple', title || ' ' || doc_no));
+CREATE INDEX idx_docs_dept ON documents(department_id);
+CREATE INDEX idx_docs_category ON documents(category_id);
+CREATE INDEX idx_docs_published ON documents(is_published) WHERE deleted_at IS NULL;
+CREATE INDEX idx_docs_approval ON documents(approval_status);
+```
+
+====================================================================================================
+11. API IMPLEMENTATION NOTES
+====================================================================================================
+11.1 CORS (Cross-Origin Resource Sharing):
+     - เนื่องจาก Backend อาจแยก Host หรือ Port (เช่น Backend รันบนพอร์ต 8080 หรือ 5000 ขณะที่ Frontend อยู่บน Apache พอร์ต 80)
+     - Backend ต้องส่ง Headers ดังนี้:
+       * Access-Control-Allow-Origin: * (หรือระบุ Origin ที่แน่นอน)
+       * Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
+       * Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With
+
+11.2 Encoding & ภาษาไทย (UTF-8):
+     - ข้อความภาษาไทย (ชื่อเรื่อง, รายละเอียด, ชื่อหมวดหมู่, เลขที่หนังสือ) ต้องเข้ารหัสเป็น `UTF-8` ทั้งหมด
+     - Database Collation ควรกำหนดเป็น `th_TH.UTF-8` เพื่อให้การ Order By วันที่และพยัญชนะภาษาไทยถูกต้อง
+
+11.3 การจัดการค่า Null / Optional Fields:
+     - ฟิลด์ที่ไม่มีข้อมูล เช่น `link_url`, `period_start`, `period_end`, `director_note` ให้ส่งค่าเป็น `null` หรือ `""` (Empty String) ห้ามตัดฟิลด์ทิ้ง
+
+====================================================================================================
+12. MOCK DATA & MISSING BACKEND REQUIREMENTS
+====================================================================================================
+12.1 ส่วนที่มี Mock Data ในปัจจุบัน:
+     - `assets/data/documents.json`: ข้อมูลตัวอย่างเอกสาร 14 ฉบับ
+     - `DEFAULT_USERS` ใน `superadmin.php`: บัญชีตัวอย่าง 8 คน
+     - `DEFAULT_APPROVAL_DOCS` ใน `director.php`: ข้อมูลตัวอย่างคิวรอลงนามของ ผอ.
+     - `DEFAULT_AUDIT_LOGS` ใน `superadmin.php`: บันทึกประวัติการเข้าใช้งาน 5 รายการ
+
+12.2 ฟังก์ชันที่ปัจจุบันทำงานเฉพาะใน Client-side (ต้องย้ายไปทำที่ Backend):
+     - การตัดหน้า (Pagination) และการเรียงลำดับ (Sorting) ปัจจุบันคำนวณผ่าน JavaScript Array
+     - การนับจำนวนการเปิดดู (Views) และดาวน์โหลด (Downloads) ปัจจุบันบวกเลขใน LocalStorage
+     - การอัปโหลดไฟล์ ปัจจุบันอ่านเป็น Base64 Data URL ผ่าน `FileReader.readAsDataURL()` เก็บลง LocalStorage ซึ่งกินหน่วยความจำมหาศาล ใน Production ต้องเปลี่ยนเป็นการอัปโหลดไฟล์จริงขึ้น Server / S3 Storage แล้วเก็บเฉพาะ URL
+
+12.3 จุดที่ยังต้องประสานงานยืนยัน Contract เพิ่มเติม:
+     - มาตรฐาน Single Sign-On (SSO): ในอนาคตหากต้องการเชื่อมต่อระบบลงชื่อเข้าใช้กลางของกระทรวงการคลัง (MOF Central SSO / OAuth2 / OpenID Connect) ให้เพิ่ม Auth Callback Endpoint
+
+====================================================================================================
+13. FINAL API CHECKLIST
+====================================================================================================
+Checklist สำหรับตรวจสอบการพัฒนา Backend:
+
+[ ] 1.  POST   /api/v1/auth/login                  - ยืนยันตัวตนผู้ใช้
+[ ] 2.  GET    /api/v1/auth/me                     - ดึงโปรไฟล์ผู้ใช้ปัจจุบัน
+[ ] 3.  PUT    /api/v1/users/profile               - แก้ไขโปรไฟล์ส่วนตัว
+[ ] 4.  GET    /api/v1/documents/public            - คลังเอกสารสำหรับบุคคลทั่วไป (Public)
+[ ] 5.  GET    /api/v1/documents                   - รายการเอกสารสำหรับเจ้าหน้าที่/ผู้ดูแล
+[ ] 6.  GET    /api/v1/documents/{id}              - ดึงรายละเอียดเอกสารฉบับเต็ม
+[ ] 7.  POST   /api/v1/documents                   - สร้างเอกสารใหม่
+[ ] 8.  PUT    /api/v1/documents/{id}              - แก้ไขข้อมูลเอกสาร
+[ ] 9.  PATCH  /api/v1/documents/{id}/status       - สลับเปิด/ปิดสถานะเผยแพร่และปักหมุด
+[ ] 10. POST   /api/v1/documents/{id}/metrics      - บันทึกสถิติ View / Download
+[ ] 11. GET    /api/v1/director/approvals          - คิวเอกสารรอพิจารณาลงนามของ ผอ.
+[ ] 12. POST   /api/v1/director/approvals/{id}/action - ผอ. ลงนามอนุมัติ หรือส่งกลับแก้ไข
+[ ] 13. GET    /api/v1/documents/trash             - รายการเอกสารในถังขยะ
+[ ] 14. POST   /api/v1/documents/{id}/soft-delete  - ย้ายเอกสารเข้าถังขยะ
+[ ] 15. POST   /api/v1/documents/{id}/recover      - กู้คืนเอกสาร
+[ ] 16. DELETE /api/v1/documents/{id}/permanent    - ลบเอกสารถาวร
+[ ] 17. GET    /api/v1/superadmin/users            - รายชื่อผู้ใช้และสิทธิ์ (Super Admin)
+[ ] 18. POST   /api/v1/superadmin/users            - เพิ่มผู้ใช้ใหม่
+[ ] 19. PUT    /api/v1/superadmin/users/{id}       - แก้ไขข้อมูลผู้ใช้และสิทธิ์
+[ ] 20. POST   /api/v1/superadmin/users/{id}/reset-password - รีเซ็ตรหัสผ่าน
+[ ] 21. POST   /api/v1/files/upload                - อัปโหลดไฟล์เอกสาร (PDF/DOCX)
+[ ] 22. GET    /api/v1/audit-logs                  - ดึงประวัติ Audit Trail
+====================================================================================================
+                                      END OF BACKEND HANDOFF SPECIFICATION
+====================================================================================================

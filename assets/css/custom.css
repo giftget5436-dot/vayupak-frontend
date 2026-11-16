@@ -1,0 +1,201 @@
+/* Modern Minimalist Blue, Sky Blue & White UI */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Prompt:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
+
+:root {
+  --font-prompt: 'Prompt', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-doc: 'Sarabun', 'Prompt', sans-serif;
+  --font-en: 'Plus Jakarta Sans', sans-serif;
+  
+  --color-primary: #1d4ed8;
+  --color-primary-light: #2563eb;
+  --color-sky: #0ea5e9;
+  --color-sky-light: #e0f2fe;
+}
+
+body {
+  font-family: var(--font-prompt);
+  background-color: #f8fafc;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-doc { font-family: var(--font-doc); }
+.font-en { font-family: var(--font-en); }
+
+/* Ambient Light Canvas: White with soft Sky Blue radial warmth */
+.bg-clean-canvas {
+  background-color: #f8fafc;
+  background-image: 
+    radial-gradient(at 0% 0%, rgba(224, 242, 254, 0.6) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(219, 234, 254, 0.45) 0px, transparent 45%),
+    radial-gradient(at 50% 100%, rgba(241, 245, 249, 0.8) 0px, transparent 60%);
+  background-attachment: fixed;
+}
+
+/* Subtle Header Grid */
+.bg-grid-subtle {
+  background-size: 24px 24px;
+  background-image: 
+    linear-gradient(to right, rgba(226, 232, 240, 0.5) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 232, 240, 0.5) 1px, transparent 1px);
+}
+
+/* Glass Header */
+.glass-header {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid #e2e8f0;
+}
+
+/* Category Tabs (Soft Pastel Sky Blue) */
+.importance-tab {
+  position: relative;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  color: #334155;
+  font-weight: 500;
+  padding: 10px 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.importance-tab:hover {
+  color: #0369a1;
+  background-color: rgba(255, 255, 255, 0.75);
+}
+
+.importance-tab.active {
+  color: #1d4ed8;
+  font-weight: 700;
+  background-color: #ffffff;
+  border-color: #bae6fd;
+  box-shadow: 0 3px 10px -2px rgba(14, 165, 233, 0.18), 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.importance-tab .counter-chip {
+  transition: all 0.2s ease;
+  background-color: rgba(255, 255, 255, 0.8);
+  color: #0284c7;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  border: 1px solid #e0f2fe;
+}
+
+.importance-tab.active .counter-chip {
+  background-color: #e0f2fe;
+  color: #0369a1;
+  border-color: #bae6fd;
+  font-weight: 700;
+}
+
+/* Modern Document Card: White Surface, Soft Sky Blue border on hover */
+.doc-card-modern {
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+
+.doc-card-modern:hover {
+  border-color: #38bdf8;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 25px -4px rgba(14, 165, 233, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.03);
+}
+
+/* Star Bookmark Button */
+.star-btn {
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.star-btn:hover {
+  transform: scale(1.2);
+}
+.star-btn.starred {
+  color: #f59e0b;
+  filter: drop-shadow(0 2px 4px rgba(245, 158, 11, 0.3));
+}
+
+/* Urgency Badges */
+.badge-urgent-highest {
+  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+  color: #dc2626;
+  border: 1px solid #fca5a5;
+}
+
+.badge-urgent-high {
+  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  color: #ea580c;
+  border: 1px solid #fdba74;
+}
+
+.badge-urgent-medium {
+  background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%);
+  color: #ca8a04;
+  border: 1px solid #fde047;
+}
+
+.badge-normal {
+  background-color: #f8fafc;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Modal Backdrop */
+.modal-backdrop {
+  background-color: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Accessibility font resizing (ปกติ: 16px, ใหญ่: 20px, ใหญ่มาก: 24px) */
+html {
+  font-size: 16px;
+  transition: font-size 0.2s ease;
+}
+
+html.font-size-sm,
+html.font-size-normal,
+body.font-size-sm,
+body.font-size-normal {
+  font-size: 16px;
+}
+
+html.font-size-lg,
+body.font-size-lg {
+  font-size: 20px;
+}
+
+html.font-size-xl,
+body.font-size-xl {
+  font-size: 24px;
+}
+
+/* Font size active button */
+.font-size-btn.active {
+  background-color: #ffffff;
+  color: #1e3a8a;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}

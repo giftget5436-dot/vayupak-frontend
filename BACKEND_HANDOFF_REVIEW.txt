@@ -1,0 +1,360 @@
+====================================================================================================
+               VAYUPAK CIRCULAR LETTERS & PUBLIC DOCUMENTS SYSTEM
+                    BACKEND HANDOFF COMPREHENSIVE REVIEW REPORT
+                      (รายงานการตรวจสอบความถูกต้องและครบถ้วนของ API Contract)
+====================================================================================================
+รายงานฉบับนี้จัดทำขึ้นจากการตรวจสอบ Source Code จริงของโปรเจกต์ Vayupak ทั้งหมด (ทุกไฟล์ .php, .html, .js, .json)
+เพื่อวิเคราะห์และเปรียบเทียบกับเอกสาร BACKEND_HANDOFF.txt เดิม โดยชี้แจงความจริงของระบบ Frontend อย่างเคร่งครัด
+แยกส่วนที่มีการเรียกใช้จริง ออกจากส่วนที่เป็นข้อเสนอสถาปัตยกรรม (Architecture Proposal)
+โดยไม่มีการแก้ไข Source Code ใดๆ ทั้งสิ้น
+
+วันที่ตรวจสอบ: 16 พฤศจิกายน 2569
+ไฟล์เป้าหมายที่ตรวจสอบ:
+  - c:\xampp2\htdocs\vayupak\index.php / index.html
+  - c:\xampp2\htdocs\vayupak\admin.php / admin.html
+  - c:\xampp2\htdocs\vayupak\director.php / director.html
+  - c:\xampp2\htdocs\vayupak\superadmin.php / superadmin.html
+  - c:\xampp2\htdocs\vayupak\assets\js\app.js
+  - c:\xampp2\htdocs\vayupak\assets\data\documents.json
+  - c:\xampp2\htdocs\vayupak\BACKEND_HANDOFF.txt
+
+====================================================================================================
+1. สรุปภาพรวมและข้อเท็จจริงของ SOURCE CODE ในปัจจุบัน (EXECUTIVE SUMMARY)
+====================================================================================================
+1.1 ความจริงเรื่อง Network Calls ใน Frontend ปัจจุบัน:
+    - ใน Source Code ปัจจุบันทั้งโปรเจกต์ "มีคำสั่ง fetch() ไปยัง Network เพียง Endpoint เดียวเท่านั้น" คือ:
+      * `fetch('assets/data/documents.json')` (ดึง Static Seed Data มาใส่ Memory เมื่อ LocalStorage ว่างเปล่า)
+    - "ไม่พบการเรียกใช้งาน HTTP fetch / axios / XMLHttpRequest ไปยัง Backend REST API ใดๆ เลย"
+    - ดังนั้น API ทั้ง 18-22 เส้นที่ระบุใน BACKEND_HANDOFF.txt เดิม "เป็นข้อเสนอการออกแบบระบบ (API Design Proposal)" 
+      เพื่อให้ทีม Backend พัฒนามารองรับ ไม่ใช่ API Contract ที่ Frontend ผูกไว้กับ Server อยู่แล้ว
+
+1.2 ความจริงเรื่องการจัดการข้อมูล (State & Storage):
+    - ระบบทั้งหมดของโปรเจกต์ในปัจจุบันทำงานแบบ Client-Side Pure Simulation
+    - ข้อมูลทุกอย่างถูกอ่านและเขียนลงใน Browser LocalStorage ผ่าน Key หลัก 7 ตัว:
+      1) 'vayupak_admin_docs'    : คลังเอกสารหลักที่เผยแพร่และจัดการ
+      2) 'vayupak_director_docs' : เอกสารในคิวพิจารณาของ ผอ.
+      3) 'vayupak_trash_docs'    : เอกสารในถังขยะ (Soft Delete)
+      4) 'vayupak_users'         : ข้อมูลผู้ใช้งาน สิทธิ์ และสถานะ
+      5) 'vayupak_audit_logs'    : ประวัติการปฏิบัติงาน (Audit Trail)
+      6) 'vayupak_starred'       : รายการเอกสารที่ผู้ใช้ติดดาว (Bookmark)
+      7) 'preferred_font_size'   : การตั้งค่าขนาดตัวอักษรหน้าเว็บ
+
+====================================================================================================
+2. ตรวจสอบความสอดคล้องของจำนวน API ในเอกสารเดิม (INCONSISTENCY AUDIT)
+====================================================================================================
+จากการตรวจสอบเอกสาร BACKEND_HANDOFF.txt เดิม พบความขัดแย้งของตัวเลขภายในเอกสารอย่างชัดเจน:
+- ในบทนำระบุ: 18 เส้น
+- ในหัวข้อที่ 2 (Complete API Inventory) แสดงรายการ: 18 รายการหลัก
+- ในตารางหัวข้อที่ 9 (Page-to-API Mapping) แสดง: 21 แถว
+- ในหัวข้อที่ 13 (Final API Checklist) แสดงรายการ: 22 เส้น
+
+สาเหตุของความไม่ตรงกัน:
+- ในหัวข้อที่ 2 มีการรวมหลาย Method/Action ให้อยู่ในหัวข้อเดียวกัน เช่น API ข้อ 17 (Document Trash Operations) 
+  ถูกระบุเป็น 1 ข้อ แต่แจกแจงข้างในเป็น 6 เส้นย่อย (GET trash, POST soft-delete, POST recover, DELETE permanent, 
+  POST recover-all, DELETE empty)
+- เมื่อนำไปลงตาราง Mapping และ Checklist จึงกระจายออกเป็น 21 และ 22 เส้นตามลำดับ
+
+====================================================================================================
+3. การจำแนก API: ใช้จริง vs ข้อเสนอสถาปัตยกรรม (ACTUAL VS PROPOSED APIS)
+====================================================================================================
+
+3.1 รายการ API ที่ยืนยันว่ามีคำสั่งเรียกใช้จริงจาก JavaScript (Confirmed In-Code Network Call):
+----------------------------------------------------------------------------------------------------
+มีเพียง 1 เส้นถ้วน:
+- Path: `assets/data/documents.json` (Static JSON File)
+  - Method: GET
+  - ไฟล์และตำแหน่งที่เรียกใช้:
+    * `assets/js/app.js` (Line 37)
+    * `admin.php` (Line 1485)
+    * `superadmin.php` (Line 2282)
+  - Response Data: Array ของ Document Object (จำนวน 14 รายการ)
+
+3.2 รายการ API ที่เป็น "ข้อเสนอสถาปัตยกรรม (Proposed API Design)" ซึ่งจำเป็นต้องพัฒนา:
+----------------------------------------------------------------------------------------------------
+(ในโค้ด Frontend ปัจจุบันยังใช้ LocalStorage Simulation ทำหน้าที่แทน API เหล่านี้)
+
+[กลุ่มที่ 1: Authentication & User Management]
+1. `POST /api/v1/auth/login`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: ไม่พบหน้า Login Standalone ในโปรเจกต์ มีเพียงฟิลด์ username/password และการจำลอง Login สำเร็จใน Audit Logs
+   - ข้อเสนอ: Backend ต้องทำระบบรับ username/password และส่ง JWT Token กลับมา
+
+2. `GET /api/v1/auth/me`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: Frontend ดึงข้อมูลจาก LocalStorage 'vayupak_users' หรือใช้ Mock Object ใน `loadAccountProfile()`
+     * admin.php (Line 2908-2935)
+     * director.php (Line 2644-2675)
+     * superadmin.php (Line 2875-2900)
+
+3. `PUT /api/v1/users/profile`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: เป็นฟังก์ชัน `saveAccountProfile()` เซฟลง LocalStorage 'vayupak_users' ทันที
+
+4. `GET /api/v1/superadmin/users`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: อ่านจาก LocalStorage 'vayupak_users' ในฟังก์ชัน `loadUsersData()` (superadmin.php Line 1761-1773)
+
+5. `POST /api/v1/superadmin/users`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: บันทึก User ใหม่ลงใน Array `usersData` แล้วสั่ง `localStorage.setItem('vayupak_users', ...)` 
+     ในฟังก์ชัน `saveUserForm()` (superadmin.php Line 2129-2200)
+
+6. `PUT /api/v1/superadmin/users/{id}`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: แก้ไข Element ใน Array `usersData` ในฟังก์ชัน `saveUserForm()` (superadmin.php Line 2160-2178)
+
+7. `POST /api/v1/superadmin/users/{id}/reset-password`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: ฟังก์ชัน `confirmResetPassword()` สุ่มสร้าง Temporary Password บน Client-side แล้วแจ้งเตือน Toast 
+     (superadmin.php Line 2256-2270)
+
+[กลุ่มที่ 2: Documents Management]
+8. `GET /api/v1/documents/public`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: `assets/js/app.js` (Line 25-33) ตรวจสอบถ้ามี LocalStorage 'vayupak_admin_docs' จะอ่านและกรอง 
+     `d.is_published !== false` หากไม่มีจึง fetch 'assets/data/documents.json'
+
+9. `GET /api/v1/documents`
+   - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+   - โค้ดจริง: `admin.php` (Line 1474) และ `superadmin.php` (Line 2275) อ่านตรงจาก LocalStorage 'vayupak_admin_docs'
+
+10. `GET /api/v1/documents/{id}`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: Frontend ค้นหาใน Array ในหน่วยความจำ `allDocuments.find(d => d.id === id)` ในฟังก์ชัน `openDocModal(id)`
+      (assets/js/app.js Line 1060-1130)
+
+11. `POST /api/v1/documents`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ฟังก์ชัน `submitCreateDocForm()` ใน `admin.php` (Line 2180-2256) สร้าง Object `newDoc` 
+      แล้วสั่ง `documents.unshift(newDoc)` และเซฟลง LocalStorage 'vayupak_admin_docs'
+
+12. `PUT /api/v1/documents/{id}`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ฟังก์ชัน `saveSuperAdminEditDoc()` ใน `superadmin.php` (Line 2615-2715) และ `submitCreateDocForm()` 
+      กรณีมี `editId` แก้ไขค่าใน Object ใน Memory แล้วบันทึกลง LocalStorage
+
+13. `PATCH /api/v1/documents/{id}/status`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ฟังก์ชัน `togglePublish(id, isPublished)` และ `togglePin(id, isPinned)` ใน `admin.php` (Line 2650-2690) 
+      และ `superadmin.php` แก้ไขค่า Boolean ใน Array แล้วเซฟลง LocalStorage
+
+14. `POST /api/v1/documents/{id}/metrics`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ใน `assets/js/app.js` (Line 1138-1145) ฟังก์ชัน `downloadDoc(id)` ทำการเพิ่มค่า `doc.downloads = (doc.downloads || 0) + 1` 
+      ในหน่วยความจำ RAM แล้วสั่ง `render()` ซ้ำ
+
+[กลุ่มที่ 3: Director Workflow & Approvals]
+15. `GET /api/v1/director/approvals`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: `director.php` (Line 1420-1455) ฟังก์ชัน `initApprovalData()` นำข้อมูลจาก LocalStorage 'vayupak_director_docs' 
+      และ 'vayupak_admin_docs' มารวมกัน (Merged Map) ใน Client-side
+
+16. `POST /api/v1/director/approvals/{id}/action`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ฟังก์ชัน `approveDocument(id, note)` และ `rejectDocument(id, note)` ใน `director.php` (Line 2075-2140) 
+      เปลี่ยนค่า `approval_status = 'approved'` หรือ `'revision'` แล้วเซฟลง LocalStorage
+
+[กลุ่มที่ 4: Trash & Recovery]
+17. `GET /api/v1/documents/trash`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: อ่านจาก LocalStorage 'vayupak_trash_docs' ตรงๆ ในฟังก์ชัน `renderTrashDocs()` (admin.php Line 3020)
+
+18. `POST /api/v1/documents/{id}/soft-delete`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ฟังก์ชัน `executeDelete()` ใน `admin.php` (Line 2848-2875) ดึงรายการออกจาก `documents` 
+      แล้วใส่เข้า Array `trash` และบันทึกลง LocalStorage 'vayupak_trash_docs'
+
+19. `POST /api/v1/documents/{id}/recover`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ฟังก์ชัน `recoverDoc(id)` ใน `admin.php` (Line 3077-3095) ย้าย Object จาก 'vayupak_trash_docs' 
+      กลับไปที่ 'vayupak_admin_docs'
+
+20. `DELETE /api/v1/documents/{id}/permanent`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ฟังก์ชัน `permanentDeleteDoc(id)` ใน `admin.php` (Line 3100-3114) ลบ Element ออกจาก Array 'vayupak_trash_docs'
+
+21. `POST /api/v1/superadmin/trash/recover-all` และ `DELETE /api/v1/superadmin/trash/empty`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: ฟังก์ชัน `superRecoverAllDocs()` และ `superEmptyTrashConfirm()` ใน `superadmin.php` (Line 3151-3192) 
+      จัดการ Array ใน LocalStorage
+
+[กลุ่มที่ 5: File Upload & Storage]
+22. `POST /api/v1/files/upload`
+    - สถานะในโค้ด: "ไม่พบการเรียกใช้"
+    - โค้ดจริง: **Frontend ไม่ได้ยิง Multipart FormData ไปยัง Server เลย** แต่ใช้ `FileReader.readAsDataURL()` 
+      แปลงไฟล์เป็น Base64 Data URL ยาวๆ แล้วยัดลงใน Object เอกสารโดยตรง
+
+====================================================================================================
+4. ตรวจสอบความจริงเรื่อง FILE UPLOAD: BASE64 หรือ FORMDATA?
+====================================================================================================
+ข้อสรุปชัดเจนจากโค้ดจริง:
+- **Frontend ในปัจจุบันใช้ Base64 (Data URL) ทั้งหมด 100% ไม่มีการใช้ FormData แม้แต่จุดเดียว**
+- หลักฐานจาก Source Code:
+  * `admin.php` (Line 2107-2111):
+    ```javascript
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      selectedFullFileDataUrl = evt.target.result; // Data URL เช่น "data:application/pdf;base64,..."
+    };
+    reader.readAsDataURL(file);
+    ```
+    และนำไปใส่ใน Object (Line 2248): `file_data_url: selectedFullFileDataUrl || ''`
+  * `director.php` (Line 1756-1760):
+    ```javascript
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      selectedDirectorNewFileDataUrl = evt.target.result;
+    };
+    reader.readAsDataURL(file);
+    ```
+  * `superadmin.php` (Line 2525-2529):
+    ```javascript
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      selectedSuperNewFileDataUrl = evt.target.result;
+    };
+    reader.readAsDataURL(file);
+    ```
+  * การแสดงผล Preview PDF ใน Iframe (director.php Line 1968, superadmin.php Line 2590):
+    `iframe.src = doc.file_data_url;`
+
+**ข้อเสนอแนะที่สำคัญมากสำหรับ Backend Developer:**
+- ในเอกสารเดิม (BACKEND_HANDOFF.txt ข้อ 8) เสนอให้ใช้ `multipart/form-data` และ `POST /api/v1/files/upload`
+  ซึ่งเป็นแนวปฏิบัติที่ดีสำหรับ Production (เพื่อไม่ให้ฐานข้อมูลบวมจากการเก็บ Base64)
+- **อย่างไรก็ตาม หาก Backend พัฒนา API แบบ multipart/form-data จะต้องมีการปรับแก้ JavaScript ของ Frontend** 
+  เพื่อให้ส่ง FormData และรับ URL กลับมา
+- **หากมีเงื่อนไขห้ามแก้ Frontend โดยเด็ดขาด**: Backend API ที่รับข้อมูลเอกสาร (`POST /api/v1/documents`) 
+  จะต้องรองรับการรับฟิลด์ `file_data_url` ในรูปแบบ Base64 String ตรงๆ แล้ว Backend ต้องเป็นผู้แปลง Base64 นั้น
+  บันทึกเป็นไฟล์บน Disk หรือ S3 Storage เอง
+
+====================================================================================================
+5. ตรวจสอบพฤติกรรม AUTHENTICATION ที่ FRONTEND ต้องการจริง
+====================================================================================================
+5.1 สภาพจริงในโค้ด:
+    - ไม่พบ Token / Bearer Header ใน Request ใดๆ
+    - ไม่มี Interceptor หรือ Middleware ตรวจจับ HTTP 401/403
+    - ข้อมูลผู้ใช้ถูก Hardcode หรือจำลองจาก 'vayupak_users' LocalStorage โดยมีโครงสร้างผู้ใช้จริงในโค้ดดังนี้:
+      ```json
+      {
+        "id": "USR-001",
+        "name": "ดร.วิทวัส พัฒนพงศ์",
+        "position": "ผู้อำนวยการศูนย์เทคโนโลยีสารสนเทศฯ",
+        "email": "wittawat.p@mof.go.th",
+        "phone": "02-126-5800 ต่อ 9001",
+        "department": "ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร",
+        "role": "superadmin",
+        "roleName": "ซุปเปอร์แอดมิน (Super Admin)",
+        "permissions": ["create_doc", "approve_doc", "publish_direct", "delete_doc", "manage_users", "view_audit"],
+        "status": "active",
+        "lastLogin": "วันนี้ 13:28 น."
+      }
+      ```
+
+5.2 การตรวจสอบสิทธิ์ (Role & Permissions Matrix ในโค้ด):
+    - Role ที่ Frontend รู้จัก: `"superadmin"`, `"director"`, `"officer"`, `"viewer"`
+    - Permissions Array ที่ตรวจสอบใน superadmin.php:
+      * `"create_doc"`       : สร้างเอกสาร
+      * `"approve_doc"`      : ลงนามอนุมัติเอกสาร
+      * `"publish_direct"`   : เผยแพร่เอกสารโดยไม่ต้องผ่านการอนุมัติ
+      * `"delete_doc"`       : ลบเอกสาร
+      * `"manage_users"`     : จัดการผู้ใช้และสิทธิ์
+      * `"view_audit"`       : ดู Audit Logs
+
+====================================================================================================
+6. ตรวจสอบ REQUEST & RESPONSE JSON จาก SOURCE CODE จริง
+====================================================================================================
+
+6.1 โครงสร้าง Document Object จริงใน Frontend (อ้างอิง admin.php Line 2223-2254):
+----------------------------------------------------------------------------------------------------
+```json
+{
+  "id": 101,
+  "category": "ฝึกอบรม/สัมมนา",
+  "category_label": "ฝึกอบรม/สัมมนา",
+  "doc_type": "file",
+  "display_scope": "both",
+  "link_url": "",
+  "period": "20 พ.ย. 2569 - 22 พ.ย. 2569",
+  "period_start": "2026-11-20",
+  "period_end": "2026-11-22",
+  "period_mode": "range",
+  "doc_no": "กค 0201.2/ว 1150",
+  "title": "ขอความอนุเคราะห์ประชาสัมพันธ์กำหนดการจัดอบรมหลักสูตรการบริหารความเสี่ยง...",
+  "description": "จัดโดยสำนักบริหารทรัพยากรบุคคล...",
+  "note": "ส่งให้ ผอ. พิจารณาลงนามด่วน",
+  "language": "ภาษาไทย",
+  "date_th": "4 พ.ย. 2569",
+  "date": "2026-11-04",
+  "department": "สำนักบริหารทรัพยากรบุคคล",
+  "urgency": "ด่วนที่สุด",
+  "requires_approval": true,
+  "approval_status": "pending",
+  "is_published": false,
+  "is_pinned": false,
+  "file_name": "ว1150_อบรมบริหารความเสี่ยง.pdf",
+  "file_size": "3.2 MB",
+  "file_data_url": "data:application/pdf;base64,...",
+  "views": 1,
+  "downloads": 0,
+  "created_by": "Wiwanthanee",
+  "updated_by": "Wiwanthanee",
+  "updated_at": "4 พ.ย. 2569"
+}
+```
+
+6.2 ข้อมูลที่ตกหล่นในเอกสารเดิม (Omissions Identified):
+1. ฟิลด์ `category_label` : ในโค้ดจริงมีการใส่คู่กับ `category` เสมอ
+2. ฟิลด์ `director_note` : ใช้เก็บข้อความที่ ผอ. สั่งการ/ส่งกลับแก้ไข
+3. ฟิลด์ `approved_by` และ `approved_at` : มีการบันทึกเมื่อ ผอ. ลงนามอนุมัติ (director.php Line 2085)
+4. ฟิลด์ `deleted_at` และ `deleted_by` : มีการบันทึกเมื่อย้ายเอกสารเข้าถังขยะ (admin.php Line 2854)
+5. ฟิลด์ `language` : โค้ดจริงส่งค่า `"ภาษาไทย"` หรือ `"English"` (ไม่ใช่แค่ "TH" / "EN")
+
+====================================================================================================
+7. ข้อมูลใน LOCALSTORAGE ที่ต้องย้ายไปจัดเก็บใน POSTGRESQL DATABASE
+====================================================================================================
+เพื่อปลดล็อกให้ Frontend สามารถเชื่อมต่อ Backend ได้อย่างสมบูรณ์ ข้อมูลใน LocalStorage ทั้งหมดต้องย้ายลงตารางฐานข้อมูล ดังนี้:
+
+| LocalStorage Key | ตาราง PostgreSQL ที่ต้องรองรับ | คอลัมน์สำคัญที่ต้องมี |
+|---|---|---|
+| `vayupak_admin_docs` | `documents` | id, doc_no, title, description, note, category, department, urgency, doc_type, display_scope, link_url, period, period_start, period_end, period_mode, language, date_th, date, is_published, is_pinned, views, downloads, file_name, file_size, file_url, created_by, updated_by, created_at, updated_at |
+| `vayupak_director_docs` | `documents` (สถานะ workflow) | approval_status ('pending', 'approved', 'revision'), director_note, approved_by, approved_at, requires_approval |
+| `vayupak_trash_docs` | `documents` (Soft Delete) | deleted_at (TIMESTAMP), deleted_by (VARCHAR) |
+| `vayupak_users` | `users` | id, username, password_hash, name, position, email, phone, department, role, permissions (JSONB), status, last_login |
+| `vayupak_audit_logs` | `audit_logs` | id, timestamp, user_name, action, target, ip_address, status |
+| `vayupak_starred` | `user_bookmarks` หรือคงไว้ใน LocalStorage | user_id, document_id, created_at (หากต้องการ sync ข้ามอุปกรณ์) |
+| `preferred_font_size` | คงไว้ใน LocalStorage | เป็น Client-side UI Preference ไม่จำเป็นต้องลงฐานข้อมูล |
+
+====================================================================================================
+8. รายการ JSON CONTRACT ที่ยังไม่ชัดเจน (AMBIGUOUS CONTRACTS)
+====================================================================================================
+1. **การยืนยันตัวตน (Authentication Endpoint & Payload)**:
+   - เนื่องจากในโปรเจกต์ไม่มีหน้าจอ Login จริง (มีแต่ Dropdown บัญชีผู้ใช้) Contract ของ `/api/v1/auth/login` 
+     จึงยังเป็นเพียงข้อเสนอ ต้องรอประชุมสรุปว่าจะใช้ระบบ Login ภายใน หรือ Single Sign-On (SSO) ของกระทรวงการคลัง
+2. **รูปแบบการเก็บไฟล์เอกสาร (File Storage Contract)**:
+   - Frontend ส่ง Base64 `file_data_url` แนบมากับ Document Object 
+   - Backend Developer ต้องตัดสินใจว่าจะ:
+     ก) รับ Base64 นี้ตรงๆ ทาง JSON แล้ว Backend ถอดรหัสเซฟลง Disk (Frontend ไม่ต้องแก้เลย) หรือ
+     ข) ทำ API Upload แยกต่างหาก แล้วส่งกลับมาเป็น URL (ต้องแก้โค้ด Frontend ฝั่ง Upload เล็กน้อย)
+
+====================================================================================================
+9. ข้อเสนอแนะแนวทางปฏิบัติสำหรับ BACKEND DEVELOPER (ACTIONABLE RECOMMENDATIONS)
+====================================================================================================
+
+1. **การรักษาความเข้ากันได้กับ Frontend (Zero-Frontend-Change Strategy)**:
+   - หากต้องการเชื่อมต่อ Backend โดยไม่แก้หน้าตา UI เลย แนะนำให้สร้างไฟล์ JavaScript เชื่อมต่อเพียง 1 ไฟล์ 
+     เช่น `assets/js/api-adapter.js` เพื่อ Intercept ฟังก์ชัน `saveToStorage()`, `loadInitialData()` และ LocalStorage API
+   - ฟังก์ชันที่ต้องแปลง Request:
+     * เมื่อ Frontend บันทึกเอกสาร จะส่ง Object ที่มี `file_data_url` (Base64) Backend API ควรถอดรหัส Base64 
+       แล้วแปลงเป็นไฟล์ `.pdf` บันทึกใน `/uploads/` และเก็บ Path ลงในฐานข้อมูล PostgreSQL
+
+2. **Database Migration Script**:
+   - สามารถใช้ข้อมูลใน `assets/data/documents.json` เป็น Seed Data เริ่มต้นสำหรับตาราง `documents` ใน PostgreSQL ได้ทันที
+   - ตาราง `users` สามารถใช้ Seed Data จาก `DEFAULT_USERS` ใน `superadmin.php` (Line 1598-1701)
+
+3. **CORS & Encoding**:
+   - พัฒนา API ให้รองรับ UTF-8 ภาษาไทยอย่างสมบูรณ์
+   - กำหนด Response Header `Content-Type: application/json; charset=utf-8` ทุกเส้น
+
+====================================================================================================
+                                END OF COMPREHENSIVE REVIEW REPORT
+====================================================================================================
