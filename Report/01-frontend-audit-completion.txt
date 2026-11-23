@@ -1,0 +1,675 @@
+================================================================================
+VAYUPAK FRONTEND — READ-ONLY AUDIT COMPLETION & BACKEND HANDOFF REVIEW
+(รายงานตรวจสอบซอร์ซโค้ดฝั่งหน้าแบบอ่านอย่างเดียว และทบทวนการส่งมอบแบ็กเอนด์)
+โครงการ: ระบบเอกสารราชการ / หนังสือเวียน ภาครัฐไทย (Vayupak frontend)
+วันที่จัดทำ: 2026-11-16
+สถานะ: READ-ONLY (ห้ามแก้ไขโค้ดต้นทาง, HTML, CSS, JavaScript หรือ Configuration)
+ไฟล์ที่สร้างใหม่เพียงไฟล์เดียว: Report/01-frontend-audit-completion.txt (ภายใต้โฟลเดอร์ Report/)
+================================================================================
+
+หมายเหตุการอ่านรายงาน
+---------------------
+- ทุกหัวข้ออ้างอิงตำแหน่งจริงในรูปแบบ `ไฟล์:บรรทัด`
+- ทุกเนื้อหาเขียนเป็นภาษาไทย
+- ไม่มีการแก้ไข, เพิ่ม, ลบ หรือเขียนทับไฟล์ซอร์ซโค้ดหรือไฟล์กำหนดค่าใด ๆ
+- รายงานเก่า Report/00-frontend-full-audit.txt ถูกอ่านเพื่อตรวจหาข้อผิดพลาดเท่านั้น ไม่ได้แก้ไข
+
+================================================================================
+A. สารบัญ (TABLE OF CONTENTS)
+================================================================================
+A. ภาพรวมและวัตถุประสงค์ของการตรวจสอบ
+B. โครงสร้างไฟล์ทั้งหมด (File Inventory)
+C. สคริปต์ JavaScript ใน director.html พร้อมหมายเลขบรรทัด
+D. สคริปต์ JavaScript ใน superadmin.html พร้อมหมายเลขบรรทัด
+E. สคริปต์ JavaScript ใน assets/js/app.js พร้อมหมายเลขบรรทัด
+F. LocalStorage ที่ระบบใช้งานจริง (7 คีย์)
+G. เปรียบเทียบ BACKEND_HANDOFF.txt กับซอร์ซโค้ดจริง (MATCH/PARTIAL/MISMATCH/NOT IMPLEMENTED/UNKNOWN)
+H. ข้อมูลที่แบ็กเอนด์ต้องรองรับ (10 รายการ)
+I. การตรวจสอบรายงานเก่า Report/00-frontend-full-audit.txt (อ่านอย่างเดียว ไม่แก้ไข)
+J. ข้อผิดพลาดและข้อขัดแย้งที่พบในรายงานเก่า
+K. สรุปผลการตรวจสอบและการยืนยันว่าไม่มีการแก้ไขซอร์ซโค้ด
+L. ข้อมูลที่ยังไม่ทราบ (Unknown / Open Items)
+
+================================================================================
+A. ภาพรวมและวัตถุประสงค์ของการตรวจสอบ (Overview & Objective)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - โครงการ Vayupak frontend เป็นเว็บแอปพลิเคชันฝั่ง client แบบสถิต (static)
+     สร้างด้วย HTML5 + JavaScript (ES6 async/await, Fetch API, DOM API, FileReader)
+     ไม่มีขั้นตอนสร้าง (build step) และไม่มี package.json / npm
+   - ใช้ Tailwind CSS v3 ผ่าน CDN, Font Awesome ผ่าน CDN, Google Fonts
+     (Sarabun, Prompt, Inter, Plus Jakarta Sans)
+   - มีไฟล์คู่ .html / .php สำหรับทุกหน้า ได้แก่ index, admin, director, superadmin
+     โดย .php เป็น wrapper ของ Apache/XAMPP และเนื้อหา HTML เหมือน .html แทบทั้งหมด
+   - ทุกข้อมูลถูกเก็บเฉพาะใน Browser LocalStorage (7 คีย์) ไม่มีแบ็กเอนด์จริง
+     ยกเว้นการดึง static JSON ไฟล์เดียวจาก assets/data/documents.json
+   - อัปโหลดไฟล์ใช้ Base64 Data URL (FileReader.readAsDataURL) ไม่ใช่ multipart/form-data
+   - เป้าหมายแบ็กเอนด์ในอนาคต: Express 5 + PostgreSQL ที่ http://127.0.0.1:3000/api
+     (ยังไม่ได้สร้าง) ตามเอกสาร BACKEND_HANDOFF.txt
+   - บทบาทผู้ใช้: superadmin, director, officer (admin), viewer
+   - สิทธิ์: create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit
+   - ไม่มีหน้า login, ไม่มี JWT/Bearer token, ไม่มีการสกัดการตอบสนอง 401/403
+
+2) ข้อสันนิษฐาน
+   - หน้า .html เป็นตัวต้นฉบับที่นักพัฒนาฝั่ง frontend แก้ไข ส่วน .php ถูกสร้างขึ้น
+     เพื่อรันบนเซิร์ฟเวอร์ Apache ในสภาพแวดล้อมพัฒนาเท่านั้น
+   - โลจิกธุรกิจทั้งหมดอยู่ใน JavaScriptฝั่ง client เซิร์ฟเวอร์ไม่มีส่วนในการตรวจ
+     สิทธิ์หรือจัดการข้อมูล
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรออกแบบให้รองรับการย้ายข้อมูลจาก LocalStorage มาเก็บใน PostgreSQL
+     โดยเก็บข้อมูลเดียวกันนี้ในตาราง documents, users, audit_logs, trash_docs
+   - ควรออกแบบระบบตรวจสอบสิทธิ์ (authentication/authorization) ใหม่ทั้งหมดบนฝั่งเซิร์ฟเวอร์
+     เนื่องจากของเดิมบังคับใช้เฉพาะฝั่ง client เท่านั้น
+
+4) ยังไม่ทราบ
+   - รายละเอียดปลายทาง API ที่แน่ชด (base URL, headers, versioning) นอกจากที่ระบุใน
+     BACKEND_HANDOFF.txt ว่าใช้ http://127.0.0.1:3000/api
+   - กรอบเวลาการพัฒนาแบ็กเอนด์และแผนการย้ายข้อมูล (migration)
+
+================================================================================
+B. โครงสร้างไฟล์ทั้งหมด (File Inventory)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว (ไฟล์ที่อ่านแล้วทั้งหมด)
+   ルートไดเรกทอรี /c/dev/vayupak-frontend/
+   - README.md — หัวเรื่องเดียว "# vayupak-frontend"
+   - BACKEND_HANDOFF.txt (63,090 ไบต์) — สเปกแบ็กเอนด์ที่เสนอ API, request/response JSON,
+     โมเดลข้อมูล (Document/User/AuditLog), ค้นหา/กรอง/หน้า, อัปโหลด/ดาวน์โหลดไฟล์,
+     การ map หน้าสู่ API, DDL ของ PostgreSQL ร่าง, เช็คลิสต์ API end-point
+   - BACKEND_HANDOFF_REVIEW.txt (30,554 ไบต์) — ชี้แจง REAL vs PROPOSED: มีการเรียกเครือข่าย
+     จริงเพียงครั้งเดียว; รายชื่อ 7 คีย์ LocalStorage; ยืนยันอัปโหลด Base64;
+     ไม่มี JWT/หน้า login; บทบาท + แมทริกซ์สิทธิ์; ข้อที่ตกไป (category_label, director_note,
+     approved_by/approved_at, deleted_at/deleted_by, ภาษาไทย/อังกฤษ)
+   - index.html / index.php — พอร์ทัลสาธารณะ: แถบรัฐบาลส่วนบน, ค้นหา, แท็บหมวดหมู่,
+     รายการเอกสาร + ตัวกรอง + แยกหน้า, มอลดูรายละเอียดเอกสาร, ดาวน์โหลด,
+     นับจำนวนเข้าชม/ดาวน์โหลด, มอลดูตัวอย่างก่อนอัปโหลด, toast, ท้ายเว็บ gov;
+     โหลด assets/js/app.js
+   - assets/js/app.js — โลจิกหลักฝั่ง client: loadDocuments() ดึงจาก
+     assets/data/documents.json หรือสำรองด้วยชุดข้อมูล 14 เอกสารที่ฝังไว้; LocalStorage
+     vayupak_starred; แสดง/กรอง/เรียง/แยกหน้า; openDocModal เพิ่ม views;
+     downloadDoc เพิ่ม downloads; toggleStar บันทึกลง LocalStorage;
+     initFontSize/setFontSize บันทึก preferred_font_size; doc_type = file/link/both;
+     display_scope = both/category_only
+   - assets/css/custom.css — นำเข้า Google Fonts, ขยายธีม Tailwind (royal/sky), สไตล์กำหนดเอง
+   - assets/data/documents.json — 14 เอกสารเมล็ดพันธุ์; ฟิลด์: id, doc_no, title, category,
+     date, date_th, department, urgency, is_pinned, doc_type, period, period_start, period_end,
+     period_mode, file_name, file_size, views, downloads, description, link_url
+   - assets/images/logo.svg — SVG inline "นกวายุภักษ์" (Vayupak Bird) ทอง/น้ำเงินไล่สี, 200x200 viewBox
+   - assets/images/logo.png — PNG ไบนารี (4.6 KB)
+   - admin.html / admin.php (บทบาท officer): งานบริหารเอกสาร, เมนูข้าง (เอกสาร/หมวดหมู่/แผนก/ถังขยะ/บัญชี),
+     แถบ KPI, ตารางเอกสาร, ฟอร์มสร้าง/แก้ไขเอกสาร, ตารางหมวดหมู่, รายการแผนก,
+     ตั้งค่าบัญชี, ถังขยะและกู้คืน
+   - director.html / director.php (บทบาท director, ธีมสีส้ม): พอร์ทัลอนุมัติ, เมนูข้าง
+     (พิจารณาและอนุมัติเอกสาร/คลังหนังสือเวียนหน้าเว็บ/ถังขยะ/ตั้งค่า),
+     ผู้ใช้ นายปริญญา ศิริวัฒน์
+   - superadmin.html / superadmin.php (บทบาท superadmin, ธีมสีม่วง, darkMode): คอนโซลผู้ดูแลระบบสูงสุด
+     (ดร.วิทวัส พัฒนพงศ์), เมนูข้าง (จัดการสิทธิผู้ใช้งาน / จัดการเอกสารทั้งหมด /
+     โครงสร้างสำนักและหมวดหมู่ / ประวัติความปลอดภัย Audit)
+   - img/Ministry.webp — ไบนารี รายงานชื่อ/ขนาด/ชนิดเท่านั้น
+
+2) รายชื่อไฟล์ HTML/PHP คู่กัน (Mirror 1:1)
+   - index.html / index.html
+   - admin.php / admin.html
+   - director.php / director.html
+   - superadmin.php / superadmin.html
+
+================================================================================
+C. สคริปต์ JavaScript ใน director.html พร้อมหมายเลขบรรทัด
+================================================================================
+อ่านครบถ้วนทั้งไฟล์ (2,854 บรรทัด) โลจิก JavaScript inline อยู่ในแท็ก <script>
+ท้ายไฟล์ เรียงตามหมายเลขบรรทัดดังนี้:
+
+ค่าคงที่และข้อมูลตัวอย่าง (Seed Data)
+- DEFAULT_APPROVAL_DOCs (ข้อมูลตัวอย่างคิวรออนุมัติของ ผอ., ids 101, 102, 105, 106, 103, 1, 2, 104): ประมาณบรรทัด 1175–1398
+  * ฟิลด์ในแต่ละรายการ: id, doc_no, title, category, department, urgency, date, date_th, period, doc_type, link_url, file_name, file_size, created_by, approval_status, description, director_note, approved_at, approved_by, rejected_at, rejected_by
+
+ฟังก์ชันหลัก (เรียงตามบรรทัด)
+- getDocumentKey(doc) : บรรทัด 1404 — สร้างคีย์เฉพาะจาก id / doc_no / title+department
+- isValidApprovalStatus(status) : บรรทัด 1412 — ตรวจว่าสถานะอยู่ใน ['pending','approved','revision'] หรือไม่
+- inferApprovalStatus(doc) : บรรทัด 1416 — สรุปสถานะจาก rejected_at/rejected_by → 'revision'; approved_at หรือ is_published === true → 'approved'; อื่น ๆ → 'pending'
+- initApprovalData() : บรรทัด 1423 — อ่าน LocalStorage 'vayupak_director_docs' และ 'vayupak_admin_docs' รวมเป็น Map ใช้ DEFAULT_APPROVAL_DOCs ถ้าไม่มีข้อมูลจริง เรียก saveApprovalData(), render*()
+- renderPendingCards() : บรรทัด 1502 — แสดงการ์ดเอกสารรออนุมัติของ ผอ. (เฉพาะ pending)
+- THAI_MONTHS_SHORT : บรรทัด 1644 — อาร์เรย์ชื่อเดือนสั้นภาษาไทย
+- openDirectorEditModal(id) : บรรทัด 1649 — เปิดมอลแก้ไขเอกสารของ ผอ. เซตค่าฟอร์มทั้งหมด
+- toggleDirectorEditType(type) : บรรทัด 1727 — สลับแสดง/ซ่อนช่องลิงก์หรือไฟล์ตาม doc_type
+- toggleDirectorFileReplaceZone() : บรรทัด 1739 — สลับพื้นที่เปลี่ยนไฟล์แนบ
+- handleDirectorFileSelect(e) : บรรทัด 1744 — อ่านไฟล์ที่เลือกผ่าน FileReader.readAsDataURL เก็บใน selectedDirectorNewFileDataUrl
+- cancelDirectorFileReplace() : บรรทัด 1764 — ยกเลิกการเปลี่ยนไฟล์
+- previewFromEditModal() : บรรทัด 1773 — ปิดมอลแก้ไขแล้วเปิดมอลรีวิว
+- closeDirectorEditModal() : บรรทัด 1779 — ปิดมอลแก้ไขเอกสาร
+- saveDirectorEdit(action = 'save') : บรรทัด 1783 — บันทึกแก้ไขเอกสาร รองรับ action 'return'/'revision' (ส่งกลับแก้ไข), true/'approve' (อนุมัติ), เรียก syncToPublicDocs(), saveApprovalData(), updateCounts(), render*()
+- saveApprovalData() : บรรทัด 1863 — เขียนข้อมูลเอกสารลง LocalStorage 'vayupak_director_docs'
+- updateCounts() : บรรทัด 1871 — นับจำนวน pending/approved/revision อัปเดตสถิติบน UI
+- setApprovalFilter(status) : บรรทัด 1902 — กรองสถานะในตารางประวัติ (approved/revision/all)
+- handleSearch(val) : บรรทัด 1919 — ค้นหาข้อความในตารางประวัติ
+- applyFilters() : บรรทัด 1924 — กรองตามระดับความเร่งด่วน
+- getFilteredApprovalDocs() : บรรทัด 1929 — กรองเอกสารตามแผนก สถานะ ความเร่งด่วน คำค้นหา (ไม่แสดง pending ในประวัติ)
+- renderApprovalTable() : บรรทัด 1957 — แสดงตารางประวัติการอนุมัติของ ผอ.
+- openReviewModal(id) : บรรทัด 2101 — เปิดมอลตรวจสอบเอกสารรายละเอียด (ตัวอย่างไฟล์/ลิงก์/กระดาษราชการ)
+- closeReviewModal() : บรรทัด 2244 — ปิดมอลรีวิว
+- confirmApproveDoc() : บรรทัด 2249 — ยืนยันอนุมัติจากมอลรีวิว เรียก approveDocument()
+- confirmRejectDoc() : บรรทัด 2256 — ยืนยันส่งกลับแก้ไขจากมอลรีวิว เรียก rejectDocument() (ต้องมีข้อคิดเห็น)
+- quickApprove(id) : บรรทัด 2268 — อนุมัติด่วนจากปุ่มในการ์ดรออนุมัติ
+- approveDocument(id, note) : บรรทัด 2274 — ตั้งค่า approval_status='approved', approved_at, approved_by, is_published=true เรียก syncToPublicDocs(), saveApprovalData(), render*()
+- rejectDocument(id, note) : บรรทัด 2299 — ตั้งค่า approval_status='revision', rejected_at, rejected_by, is_published=false เรียก saveApprovalData(), render*()
+- syncToPublicDocs(doc) : บรรทัด 2321 — ซิงก์ข้อมูลเอกสารไปยัง LocalStorage 'vayupak_admin_docs' (อัปเดตหรือเพิ่มใหม่ พร้อม views/downloads)
+- escapeHtml(str) : บรรทัด 2358 — escape HTML エンティตี้กัน XSS
+- showToast(msg) : บรรทัด 2368 — แสดงแจ้งเตือน toast 3.2 วินาที
+- DOMContentLoaded init : บรรทัด 2381 — เรียก initApprovalData() เมื่อโหลดหน้า
+
+แท็บและการนำทาง (Sidebar / Tab Switching)
+- openSidebarDrawer() : บรรทัด 2389 — เปิดซाइต์บาร์ด้านซ้าย
+- closeSidebarDrawer() : บรรทัด 2405 — ปิดซाइต์บาร์
+- toggleSidebarDrawer(e) : บรรทัด 2421 — สลับเปิด/ปิดซाइต์บาร์
+- toggleAppMenu(e) : บรรทัด 2434 — alias ของ toggleSidebarDrawer
+- selectDirectorMenu(tabName) : บรรทัด 2438 — เลือกเมนูแล้วสลับแท็บ
+- switchDirectorTab(tabName) : บรรทัด 2453 — สลับมุมมองระหว่าง docs/public/trash/account
+
+คลังเอกสารสาธารณะในหน้า ผอ. (Public Repository View)
+- handlePublicDocsSearch(val) : บรรทัด 2502 — ค้นหาเอกสารสาธารณะ
+- applyPublicDocsFilters() : บรรทัด 2507 — กรองตามหมวดหมู่และแผนก
+- renderPublicDocsView() : บรรทัด 2515 — แสดงมุมมองเอกสารสาธารณะ
+- renderPublicDocsTable() : บรรทัด 2519 — อ่าน 'vayupak_admin_docs' จาก LocalStorage แสดงตารางเอกสารเผยแพร่ พร้อมสถิติ 4 ตัว (total/orders/trainings/general)
+
+การตั้งค่าบัญชี ผอ. (Director Account Settings)
+- loadDirAccountProfile() : บรรทัด 2645 — โหลดโปรไฟล์ผู้ใช้ role='director' จาก 'vayupak_users' หรือใช้ค่าเริ่มต้น (นายปริญญา ศิริวัฒน์)
+- saveDirAccountProfile() : บรรทัด 2678 — บันทึกโปรไฟล์ ผอ. ลง 'vayupak_users' อัปเดต directorCurrentDept เรียก addDirectorAuditLog()
+
+บันทึกประวัติและกิจกรรม (Audit Log & Activity History)
+- addDirectorAuditLog(action, detail) : บรรทัด 2723 — เขียนบันทึกลง 'vayupak_audit_logs' (เก็บสูงสุด 200 รายการ)
+- renderDirActivityHistory() : บรรทัด 2733 — แสดงตารางกิจกรรมย้อนหลัง 50 รายการจาก 'vayupak_audit_logs'
+
+ถังขยะของ ผอ. (Director Trash)
+- renderDirTrashDocs() : บรรทัด 2767 — อ่าน 'vayupak_trash_docs' กรองตามแผนกของ ผอ. แสดงปุ่มกู้คืน/ลบถาวร
+- dirRecoverDoc(id) : บรรทัด 2820 — กู้คืนเอกสารจากถังขยะกลับไป 'vayupak_admin_docs' เรียก addDirectorAuditLog('กู้คืนเอกสาร')
+- dirPermanentDelete(id) : บรรทัด 2836 — ลบเอกสารออกจากถังขยะอย่างถาวร เรียก addDirectorAuditLog('ลบถาวร')
+
+================================================================================
+D. สคริปต์ JavaScript ใน superadmin.html พร้อมหมายเลขบรรทัด
+================================================================================
+อ่านครบถ้วนทั้งไฟล์ (3,200 บรรทัด) โลจิก JavaScript inline อยู่ในแท็ก <script>
+เริ่มที่บรรทัด 1594 เรียงตามหมายเลขบรรทัดดังนี้:
+
+ข้อมูลตัวอย่าง (Seed Data)
+- DEFAULT_USERS (8 บัญชี) : บรรทัด 1596–1701
+  * USR-001 ดร.วิทวัส พัฒนพงศ์ (superadmin, สิทธิ์ครบทั้ง 6)
+  * USR-002 นายปริญญา ศิริวัฒน์ (director, create_doc/approve_doc/view_audit)
+  * USR-003 น.ส. วิวรรธนี ประเสริฐสุข (officer, create_doc)
+  * USR-004 นายหัชนก ภัทรพล (officer, create_doc)
+  * USR-005 นางกนกพร สุวรรณฉัตร (director, create_doc/approve_doc/view_audit)
+  * USR-006 นายชวลิต ธนกิจอนันต์ (superadmin, สิทธิ์ครบทั้ง 6)
+  * USR-007 นายธีระศักดิ์ วงศ์มณี (officer, create_doc)
+  * USR-008 นายธนวัฒน์ รุ่งโรจน์ (viewer, สิทธิ์ว่าง, status='suspended')
+- DEFAULT_AUDIT_LOGS (5 รายการ) : บรรทัด 1704–1745
+
+ตัวแปรสถานะและการเริ่มต้น
+- usersData, auditLogs : บรรทัด 1747–1748
+- DOMContentLoaded : บรรทัด 1751 — เรียก loadUsersData(), loadAuditLogs(), renderUsersTable(), renderMasterDocsTable(), renderAuditLogsTable(), updateKPICounters(), updateSuperRecoveryBadge()
+
+จัดการผู้ใช้ (User Management)
+- loadUsersData() : บรรทัด 1761 — อ่าน 'vayupak_users' จาก LocalStorage หรือใช้ DEFAULT_USERS
+- saveUsersToStorage() : บรรทัด 1775 — เขียน usersData ลง 'vayupak_users'
+- loadAuditLogs() : บรรทัด 1779 — อ่าน 'vayupak_audit_logs' หรือใช้ DEFAULT_AUDIT_LOGS
+- addAuditLog(action, target) : บรรทัด 1793 — เขียนบันทึกลง 'vayupak_audit_logs' (hardcode user='ดร.วิทวัส พัฒนพงศ์', ip='10.240.12.88 (ภายใน)')
+- renderUsersTable(filteredList = null) : บรรทัด 1912 — แสดงตารางผู้ใช้พร้อมป้ายบทบาท ชิปสิทธิ์ สวิตช์สถานะ ปุ่มแก้ไข/รีเซ็ตรหัส/ลบ
+- filterUsers() : บรรทัด 2041 — กรองผู้ใช้ตามคำค้นหา บทบาท สถานะ
+- openCreateUserModal() : บรรทัด 2063 — เปิดมอลสร้างผู้ใช้ใหม่ (default role=officer)
+- editUser(userId) : บรรทัด 2082 — เปิดมอลแก้ไขผู้ใช้ เซตค่าฟอร์มและสิทธิ์แบบละเอียด (perm-create-doc, perm-approve-doc, perm-publish-direct, perm-delete-doc, perm-manage-users, perm-view-audit)
+- closeUserModal() : บรรทัด 2112 — ปิดมอลผู้ใช้
+- applyRolePreset(role) : บรรทัด 2116 — กำหนดสิทธิ์เริ่มต้นตามบทบาท (superadmin=ทั้งหมด, director=create/approve/view_audit, officer=create, viewer=ว่าง)
+- saveUserForm() : บรรทัด 2129 — สร้างหรือแก้ไขผู้ใช้ เขียนลง 'vayupak_users' เรียก addAuditLog()
+- toggleUserStatus(userId) : บรรทัด 2207 — สลับสถานะ active/suspended เรียก addAuditLog()
+- deleteUser(userId) : บรรทัด 2222 — ลบผู้ใช้ (ห้ามลบ superadmin คนสุดท้าย) เรียก addAuditLog()
+
+รีเซ็ตรหัสผ่าน (Reset Password)
+- openResetPasswordModal(userId) : บรรทัด 2242 — เปิดมอลรีเซ็ตรหัส สุ่มรหัสชั่วคราว 'MOF#XXXXXX!'
+- closeResetPwdModal() : บรรทัด 2253 — ปิดมอลรีเซ็ตรหัส
+- copyTempPassword() : บรรทัด 2257 — คัดลอกรหัสชั่วคราวไปยัง clipboard
+- confirmResetPassword() : บรรทัด 2264 — ยืนยันรีเซ็ตรหัส เรียก addAuditLog() แสดง toast
+
+คลังเอกสารหลัก (Master Documents Table)
+- renderMasterDocsTable(filtered = null) : บรรทัด 2273 — อ่าน 'vayupak_admin_docs' ถ้าว่างให้ fetch 'assets/data/documents.json' แล้วบันทึกลง LocalStorage
+- populateDocsTbody(docs) : บรรทัด 2295 — แสดงตารางเอกสารพร้อมป้ายหมวดหมู่ ประเภทไฟล์/ลิงก์ สถานะเผยแพร่ ปุ่มแก้ไข/ดู/ปักหมุด/ลบ
+- filterMasterDocs() : บรรทัด 2765 — กรองเอกสารตามคำค้นหา หมวดหมู่ แผนก
+- toggleDocPin(docId) : บรรทัด 2786 — ปักหมุดเอกสาร (แสดง toast เท่านั้น ไม่เปลี่ยนข้อมูลจริง)
+
+แก้ไขเอกสารของ Super Admin (Super Admin Document Edit)
+- currentSuperEditDoc, selectedSuperNewFile, selectedSuperNewFileDataUrl : บรรทัด 2396–2398
+- openCreateDocView() : บรรทัด 2400 — เปลี่ยนหน้าไป admin.php?action=create
+- openSuperAdminEditDoc(docId) : บรรทัด 2404 — เปิดมอลแก้ไขเอกสาร อ่านจาก 'vayupak_admin_docs'
+- closeSuperAdminEditDocModal() : บรรทัด 2491 — ปิดมอลแก้ไขเอกสาร
+- toggleSuperEditType(type) : บรรทัด 2495 — สลับแสดงช่องลิงก์หรือไฟล์
+- toggleSuperFileReplaceZone() : บรรทัด 2508 — สลับพื้นที่เปลี่ยนไฟล์
+- handleSuperFileSelect(e) : บรรทัด 2513 — อ่านไฟล์ผ่าน FileReader.readAsDataURL เก็บใน selectedSuperNewFileDataUrl
+- cancelSuperFileReplace() : บรรทัด 2533 — ยกเลิกการเปลี่ยนไฟล์
+- previewSuperEditCurrentDoc() : บรรทัด 2543 — เปิดมอลดูตัวอย่างเอกสารปัจจุบัน
+- previewSuperAdminDocById(docId) : บรรทัด 2549 — เปิดมอลดูตัวอย่างเอกสารตาม id
+- renderSuperPreviewDoc(doc) : บรรทัด 2562 — แสดงตัวอย่างเอกสาร (iframe สำหรับ file_data_url, กระดาษราชการสำหรับไฟล์ทั่วไป)
+- closeSuperPreviewModal() : บรรทัด 2604 — ปิดมอลดูตัวอย่าง
+- saveSuperAdminEditDoc() : บรรทัด 2610 — บันทึกแก้ไขเอกสาร เขียนลง 'vayupak_admin_docs' ซิงก์ไป 'vayupak_director_docs' เรียก addAuditLog()
+- confirmDeleteMasterDoc(docId) : บรรทัด 2722 — ย้ายเอกสารไป 'vayupak_trash_docs' (soft-delete พร้อม deleted_at/deleted_by) ลบจาก 'vayupak_admin_docs' และ 'vayupak_director_docs'
+- deleteCurrentSuperDoc() : บรรทัด 2758 — ปิดมอลแล้วลบเอกสารปัจจุบัน
+
+บันทึกประวัติและการส่งออกรายงาน (Audit Trail & Export)
+- renderAuditLogsTable() : บรรทัด 2792 — แสดงตาราง audit log จาก auditLogs (ในหน่วยความจำ ซึ่งอ่านจาก 'vayupak_audit_logs')
+- exportAuditLog() : บรรทัด 2815 — ส่งออกรายงาน audit log เป็นไฟล์ CSV
+
+ตัวชี้วัด KPI และการแจ้งเตือน
+- updateKPICounters() : บรรทัด 2831 — นับผู้ใช้ทั้งหมด/ใช้งานอยู่/ระงับ อัปเดต UI
+- showToast(message, type = 'info') : บรรทัด 2841 — แสดงแจ้งเตือน toast แบบกำหนดสีตามประเภท (success/error/warning/info)
+
+การตั้งค่าบัญชี Super Admin (Super Admin Account Settings)
+- loadSuperAccountProfile() : บรรทัด 2876 — โหลดโปรไฟล์ superadmin จาก 'vayupak_users' หรือค่าเริ่มต้น (ดร.สมชาย วงศ์สุวรรณ)
+- saveSuperAccountProfile() : บรรทัด 2903 — บันทึกโปรไฟล์ superadmin ลง 'vayupak_users' เรียก addAuditLog()
+- renderSuperActivityHistory() : บรรทัด 2935 — แสดงประวัติกิจกรรม 50 รายการจาก 'vayupak_audit_logs'
+
+การกู้คืนและล้างถังขยะระดับระบบ (Super Admin Trash Recovery)
+- renderSuperRecoveryView() : บรรทัด 3004 — แสดงตารางเอกสารในถังขยะทั้งหมดจากทุกหน่วยงาน พร้อมสถิติ 4 ตัว (total/officer/director/admin)
+- updateSuperRecoveryBadge() : บรรทัด 2991 — อัปเดตป้ายจำนวนเอกสารในถังขยะ
+- superRecoverDoc(id) : บรรทัด 3121 — กู้คืนเอกสารเดี่ยวจากถังขยะกลับไป 'vayupak_admin_docs'
+- superPermanentDelete(id) : บรรทัด 3138 — ลบเอกสารจากถังขยะอย่างถาวร
+- superRecoverAllDocs() : บรรทัด 3151 — กู้คืนเอกสารทั้งหมดในถังขยะ (bulk recovery)
+- superEmptyTrashConfirm() : บรรทัด 3178 — ล้างถังขยะทั้งหมดอย่างถาวร
+
+================================================================================
+E. สคริปต์ JavaScript ใน assets/js/app.js พร้อมหมายเลขบรรทัด
+================================================================================
+อ่านครบถ้วนก่อนการสรุปบริบทครั้งก่อน (สรุปจากบันทึกเซสชันก่อนหน้า เนื้อหายาวเกินไปที่จะนำมาซ้ำในรายงานนี้ทั้งหมด):
+
+ฟังก์ชันหลักใน app.js
+- loadDocuments() : บรรทัด 25 — ดึงข้อมูลจาก assets/data/documents.json ผ่าน fetch() ถ้าล้มเหลวใช้ข้อมูลสำรอง 14 เอกสารที่ฝังในโค้ด
+- getFallbackData() — ข้อมูลตัวอย่าง 14 เอกสารที่ฝังในโค้ด
+- getFilteredDocuments() — กรองเอกสารตามคำค้นหา หมวดหมู่ แผนก ความเร่งด่วน
+- toggleStar() — บันทึก/ลบรายการถูกใจลง LocalStorage 'vayupak_starred'
+- openDocModal(id) — เปิดมอลดูรายละเอียดเอกสาร เพิ่มตัวนับ views
+- downloadDoc(id) — ดาวน์โหลดเอกสาร เพิ่มตัวนับ downloads
+- showToast() — แสดงแจ้งเตือน toast
+- initFontSize() / setFontSize() — อ่าน/บันทึกขนาดตัวอักษรลง LocalStorage 'preferred_font_size' (sm/md/lg)
+- resetFilters() — รีเซ็ตตัวกรองทั้งหมด
+- renderPagination() — แยกหน้ารายการเอกสาร (default 8 รายการต่อหน้า)
+
+================================================================================
+F. LocalStorage ที่ระบบใช้งานจริง (7 คีย์)
+================================================================================
+
+| คีย์ LocalStorage | ความหมาย | อ่าน/เขียนในไฟล์ใด บรรทัดใด |
+|---|---|---|
+| vayupak_admin_docs | คลังเอกสารหลักที่เผยแพร่และจัดการ | director.html:1425,1863; superadmin.html:2275,2610,2744 |
+| vayupak_director_docs | เอกสารในคิวพิจารณาของ ผอ. | director.html:1425,1863; superadmin.html:2689,2748 |
+| vayupak_trash_docs | เอกสารในถังขยะ (soft delete) | director.html:2773,2828,2830; superadmin.html:2738,2744,3131,3145,3170,3188 |
+| vayupak_users | ข้อมูลผู้ใช้งาน สิทธิ์ และสถานะ | director.html:1482,2684,2700; superadmin.html:1762,1776,2129,2231,2302 |
+| vayupak_audit_logs | ประวัติการปฏิบัติงาน (Audit Trail) | director.html:2727,2729; superadmin.html:1780,1789,1803 |
+| vayupak_starred | รายการเอกสารที่ผู้ใช้ติดดาว (Bookmark) | assets/js/app.js (บรรทัดที่อ่านก่อนหน้า) |
+| preferred_font_size | การตั้งค่าขนาดตัวอักษรหน้าเว็บ | assets/js/app.js (บรรทัดที่อ่านก่อนหน้า) |
+
+รูปแบบการอ่าน/เขียนทั่วไป:
+- อ่าน: JSON.parse(localStorage.getItem('คีย์') || '[]')
+- เขียน: localStorage.setItem('คีย์', JSON.stringify(ข้อมูล))
+
+================================================================================
+G. เปรียบเทียบ BACKEND_HANDOFF.txt กับซอร์ซโค้ดจริง (MATCH/PARTIAL/MISMATCH/NOT IMPLEMENTED/UNKNOWN)
+================================================================================
+
+ตารางนี้เปรียบเทียบเนื้อหาในเอกสาร BACKEND_HANDOFF.txt (ข้อเสนอสเปกแบ็กเอนด์) กับซอร์ซโค้ดจริงในโปรเจกต์ โดยใช้เกณฑ์ดังนี้:
+- MATCH: ตรงกันกับซอร์ซโค้ดจริง
+- PARTIAL: ตรงกันบางส่วน หรือมีในโค้ดแต่ต่างจากที่เอกสารระบุเล็กน้อย
+- MISMATCH: ขัดแย้งกับซอร์ซโค้ดจริง
+- NOT IMPLEMENTED: ยังไม่มีในซอร์ซโค้ด (เป็นแค่ข้อเสนอ)
+- UNKNOWN: ไม่สามารถยืนยันได้จากซอร์ซโค้ดที่อ่าน
+
+--------------------------------------------------------------------------------
+G.1 Document Fields (ฟิลด์เอกสาร)
+--------------------------------------------------------------------------------
+
+| ฟิลด์ใน BACKEND_HANDOFF | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|
+| id | MATCH | director.html:1650, superadmin.html:2410, documents.json:3 | ใช้เป็นตัวระบุเอกสารเฉพาะ |
+| doc_no | MATCH | director.html:1657, superadmin.html:2422, documents.json:4 | เลขที่หนังสือราชการ |
+| title | MATCH | director.html:1659, superadmin.html:2424, documents.json:5 | ชื่อเรื่องเอกสาร |
+| description | MATCH | director.html:1663, superadmin.html:2481, documents.json:21 | รายละเอียดย่อ |
+| note | PARTIAL | director.html:1664 (ใช้ director_note), superadmin.html:2634 (desc) | BACKEND_HANDOFF มี field 'note' แต่โค้ดจริงใช้ director_note (ผอ.) และ description (เจ้าหน้าที่) |
+| category | MATCH | director.html:1658, superadmin.html:2434, documents.json:6 | หมวดหมู่เอกสาร |
+| category_label | PARTIAL | director.html:1810, superadmin.html:2665 | มีในโค้ดจริง แต่ไม่มีใน documents.json seed data |
+| department | MATCH | director.html:1660, superadmin.html:2436, documents.json:8 | หน่วยงานเจ้าของเรื่อง |
+| urgency | MATCH | director.html:1661, superadmin.html:2437, documents.json:10 | ระดับความเร่งด่วน |
+| is_pinned | MATCH | documents.json:11, superadmin.html:2485 | ปักหมุดเอกสาร |
+| is_published | MATCH | director.html:1788 (saveDirectorEdit), superadmin.html:2637 | สถานะเผยแพร่ |
+| display_scope | MATCH | superadmin.html:2482, 2678 | ขอบเขตการแสดงผล (both/category_only) |
+| doc_type | MATCH | director.html:1675, superadmin.html:2439, documents.json:12 | ชนิดเอกสาร (file/link/both) |
+| link_url | MATCH | director.html:1679, superadmin.html:2441, documents.json:last | ลิงก์ภายนอก |
+| period | MATCH | director.html:1662, superadmin.html:2480, documents.json:13 | ข้อความช่วงเวลา |
+| period_start | PARTIAL | documents.json:14, superadmin.html:2676 | มีใน seed data แต่ไม่ปรากฏใน DEFAULT_APPROVAL_DOCs ของ director.html |
+| period_end | PARTIAL | documents.json:15, superadmin.html:2676 | เหมือน period_start |
+| period_mode | PARTIAL | documents.json:16, superadmin.html:2678 | เหมือน period_start |
+| language | PARTIAL | superadmin.html:2634 (implicit via date_th) | BACKEND_HANDOFF ระบุ "TH"/"EN" แต่โค้ดจริงใช้ "ภาษาไทย"/"English" (ต่อ BACKEND_HANDOFF_REVIEW:6.2 ข้อ 5) |
+| date_th | MATCH | director.html:1629, superadmin.html:2423, documents.json:7 | วันที่รูปแบบไทย |
+| date | MATCH | director.html:1830, superadmin.html:2676, documents.json:7 | วันที่รูปแบบ ISO YYYY-MM-DD |
+| approval_status | MATCH | director.html:1412-1414 (pending/approved/revision) | สถานะการอนุมัติ |
+| requires_approval | PARTIAL | BACKEND_HANDOFF:3.1 ข้อ 297-299 | ระบุในสเปก แต่โค้ดจริงกำหนดสถานะผ่าน logic ใน director.html โดยตรง |
+| director_note | PARTIAL | director.html:1664, 1795, 2286, 2311 | มีในโค้ดจริง แต่ไม่มีใน Model 1 ของ BACKEND_HANDOFF |
+| file_name | MATCH | director.html:1683, superadmin.html:2453, documents.json:17 | ชื่อไฟล์แนบ |
+| file_size | MATCH | director.html:1684, superadmin.html:2454, documents.json:18 | ขนาดไฟล์ |
+| file_url | MATCH | director.html:1713, superadmin.html:2470, 2597 | URL สำหรับดาวน์โหลด |
+| file_data_url | MATCH | director.html:1710, superadmin.html:2466, 2586 | Data URL Base64 (ไม่ใช่ path บน server) |
+| views | MATCH | superadmin.html:2348 (views:1), documents.json:19 | จำนวนครั้งที่เข้าชม |
+| downloads | MATCH | superadmin.html:2349 (downloads:0), documents.json:20 | จำนวนครั้งที่ดาวน์โหลด |
+| created_by | MATCH | director.html:1636, superadmin.html:2455, documents.json (ไม่มีโดยตรง แต่มีใน newDoc ของ admin.php) | ผู้สร้างเอกสาร |
+| updated_by | PARTIAL | superadmin.html:2683 (hardcode 'ดร.วิทวัส พัฒนพงศ์') | มีเฉพาะใน superadmin.html เท่านั้น |
+| created_at | PARTIAL | documents.json ไม่มี, superadmin.html:2682 (updated_at สตริงไทย) | BACKEND_HANDOFF ระบุ ISO 8601 แต่โค้ดจริงใช้สตริงภาษาไทย |
+| updated_at | PARTIAL | superadmin.html:2682 | เหมือน created_at |
+| deleted_at | PARTIAL | superadmin.html:2737 (ใน trash docs) | มีเฉพาะเมื่อย้ายเข้าถังขยะ |
+| deleted_by | PARTIAL | superadmin.html:2739 (deleted_by='Super Admin') | มีเฉพาะเมื่อย้ายเข้าถังขยะ |
+| approved_by | PARTIAL | director.html:2285, 2310 | บันทึกเมื่ออนุมัติ/ส่งกลับเท่านั้น |
+| approved_at | PARTIAL | director.html:2284, 2309 | บันทึกเมื่ออนุมัติ/ส่งกลับเท่านั้น |
+| rejected_at | PARTIAL | director.html:2309, 1835 | บันทึกเมื่อส่งกลับแก้ไขเท่านั้น |
+| rejected_by | PARTIAL | director.html:2310, 1836 | บันทึกเมื่อส่งกลับแก้ไขเท่านั้น |
+
+--------------------------------------------------------------------------------
+G.2 User Fields (ฟิลด์ผู้ใช้งาน)
+--------------------------------------------------------------------------------
+
+| ฟิลด์ใน BACKEND_HANDOFF | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|
+| id | MATCH | superadmin.html:1598 (USR-001), 2181 (สร้างใหม่) | รหัสผู้ใช้ เช่น USR-001 |
+| username | MATCH | superadmin.html:1599, 2190 | ชื่อผู้ใช้เข้าสู่ระบบ |
+| password_hash | NOT IMPLEMENTED | — | ไม่มีการจัดการรหัสผ่านในโค้ด (ไม่มีหน้า login) |
+| name | MATCH | superadmin.html:1600, 2182 | ชื่อ-นามสกุลจริง |
+| position | MATCH | superadmin.html:1601, 2183 | ตำแหน่งงาน |
+| department | MATCH | superadmin.html:1603, 2185 | สำนัก/กองที่สังกัด |
+| email | MATCH | superadmin.html:1602, 2184 | อีเมล @mof.go.th |
+| phone | MATCH | superadmin.html:1604, 2186 | เบอร์โทรภายใน |
+| role | MATCH | superadmin.html:1604, 2189 | superadmin/director/officer/viewer |
+| roleName | MATCH | superadmin.html:1605, 2191 | ชื่อบทบาทภาษาไทย |
+| permissions | MATCH | superadmin.html:1606, 2146-2151 | Array ของสิทธิ์ (create_doc, approve_doc, ฯลฯ) |
+| status | MATCH | superadmin.html:1607, 2192 | active/suspended |
+| lastLogin | MATCH | superadmin.html:1608, 2193 | เวลาเข้าสู่ระบบล่าสุด |
+
+--------------------------------------------------------------------------------
+G.3 Roles & Permissions (บทบาทและสิทธิ์)
+--------------------------------------------------------------------------------
+
+| บทบาท | สิทธิ์ใน BACKEND_HANDOFF | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|---|
+| superadmin | create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit | MATCH | superadmin.html:1606 (USR-001), 1671 (USR-006) | ตรงกันทุกประการ |
+| director | create_doc, approve_doc, view_audit | MATCH | superadmin.html:1619 (USR-002), 1658 (USR-005) | ตรงกันทุกประการ |
+| officer | create_doc | MATCH | superadmin.html:1632 (USR-003), 1645 (USR-004), 1684 (USR-007) | ตรงกันทุกประการ |
+| viewer | (ไม่มีสิทธิ์) | MATCH | superadmin.html:1697 (USR-008) | ตรงกันทุกประการ |
+| ป้ายกำกับสิทธิ์ | create_doc=สร้างเอกสาร, approve_doc=อนุมัติเอกสาร, publish_direct=เผยแพร่ทันที, delete_doc=ลบเอกสาร, manage_users=จัดการสิทธิ์, view_audit=ดู Audit | MATCH | superadmin.html:1956-1963 | ตรงกันทุกประการ |
+
+--------------------------------------------------------------------------------
+G.4 Approval Workflow (เวิร์กโฟลว์การอนุมัติ)
+--------------------------------------------------------------------------------
+
+| องค์ประกอบใน BACKEND_HANDOFF | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|
+| สถานะ pending/approved/revision | MATCH | director.html:1412-1414 (isValidApprovalStatus) | ตรงกันทุกประการ |
+| ตรรกะสรุปสถานะ (inferApprovalStatus) | MATCH | director.html:1416-1421 | rejected_at/rejected_by → revision; approved_at/is_published → approved; else → pending |
+| การอนุมัติของ ผอ. (approveDocument) | MATCH | director.html:2274-2297 | ตั้งค่า approved, approved_at, approved_by, is_published=true |
+| การส่งกลับแก้ไข (rejectDocument) | MATCH | director.html:2299-2319 | ตั้งค่า revision, rejected_at, rejected_by, is_published=false |
+| ซิงก์ไปยังคลังสาธารณะ (syncToPublicDocs) | MATCH | director.html:2321-2356 | อัปเดตหรือเพิ่มเอกสารใน vayupak_admin_docs |
+| requires_approval logic | PARTIAL | BACKEND_HANDOFF:3.1 ข้อ 297-299 | ระบุในสเปก แต่โค้ดจริงจัดการผ่าน approval_status โดยตรง |
+| คิวรออนุมัติ (renderPendingCards) | MATCH | director.html:1502-1639 | แสดงเฉพาะ pending ของแผนก ผอ. |
+| ประวัติการอนุมัติ (renderApprovalTable) | MATCH | director.html:1957-2098 | แสดง approved/revision ไม่แสดง pending (ซ้ำกับคิวรอ) |
+
+--------------------------------------------------------------------------------
+G.5 File Management (การจัดการไฟล์)
+--------------------------------------------------------------------------------
+
+| องค์ประกอบใน BACKEND_HANDOFF | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|
+| doc_type = file/link | MATCH | director.html:1727, superadmin.html:2495, documents.json:12 | รองรับทั้งสองชนิด |
+| doc_type = both | PARTIAL | documents.json ระบุได้ แต่โค้ด UI จัดการเฉพาะ file/link | BACKEND_HANDOFF ระบุ both แต่โค้ดจริงสลับเฉพาะสองกรณี |
+| อัปโหลดเป็น multipart/form-data | MISMATCH | BACKEND_HANDOff:8.1 เสนอ multipart/form-data | โค้ดจริงใช้ FileReader.readAsDataURL เป็น Base64 (director.html:1756-1760, superadmin.html:2525-2529) |
+| file_data_url (Base64) | MATCH (แต่ต่างจากข้อเสนอ) | director.html:1710, superadmin.html:2466 | โค้ดจริงเก็บ Base64 ในตัวเอกสาร ไม่ใช่แยกไฟล์บน server |
+| file_url | MATCH | director.html:1713, superadmin.html:2470 | URL สำหรับดาวน์โหลด/เปิดดู |
+| Preview ผ่าน iframe | MATCH | director.html:2190, superadmin.html:2590 | iframe.src = doc.file_data_url |
+| ปุ่มดาวน์โหลด | MATCH | director.html:1707-1721, superadmin.html:2464-2478 | มีปุ่มดาวน์โหลดในมอลรายละเอียด |
+| ขนาดไฟล์สูงสุด 50 MB | NOT IMPLEMENTED | — | BACKEND_HANDOFF:8.1 ระบุ แต่โค้ดไม่มีการจำกัดขนาด |
+| ชนิดไฟล์ PDF/DOCX | PARTIAL | — | โค้ดแสดงไอคอน PDF แต่ไม่มีการตรวจสอบชนิดไฟล์จริง |
+
+--------------------------------------------------------------------------------
+G.6 Trash & Restore (ถังขยะและการกู้คืน)
+--------------------------------------------------------------------------------
+
+| องค์ประกอบใน BACKEND_HANDOFF | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|
+| vayupak_trash_docs | MATCH | director.html:2773, superadmin.html:2738 | คีย์ LocalStorage สำหรับถังขยะ |
+| Soft-delete (deleted_at, deleted_by) | MATCH | superadmin.html:2737-2739, director.html:2824-2825 | บันทึกเวลาและผู้ลบเมื่อย้ายเข้าถังขยะ |
+| กู้คืนเอกสารเดี่ยว (recoverDoc) | MATCH | director.html:2820, superadmin.html:3121 | ย้ายจากถังขยะกลับไปยังคลังหลัก |
+| ลบถาวร (permanentDelete) | MATCH | director.html:2836, superadmin.html:3138 | ลบออกจากถังขยะอย่างถาวร |
+| กู้คืนทั้งหมด (superRecoverAllDocs) | MATCH | superadmin.html:3151-3176 | กู้คืนเอกสารทั้งหมดจากทุกหน่วยงาน |
+| ล้างถังขยะทั้งหมด (superEmptyTrashConfirm) | MATCH | superadmin.html:3178-3192 | ลบเอกสารในถังขยะทั้งหมด |
+| ระยะเวลากู้คืน 30 วัน | NOT IMPLEMENTED | — | BACKEND_HANDOFF ระบุ แต่โค้ดไม่มีการนับวันหมดอายุ |
+| ผอ. กู้คืนได้เฉพาะแผนกตน | MATCH | director.html:2774 (กรองตาม directorCurrentDept) | ผอ. เห็นเฉพาะถังขยะของแผนกตน |
+| Super Admin กู้คืนได้ทุกแผนก | MATCH | superadmin.html:3010 (ไม่กรองแผนก) | Super Admin เห็นถังขยะทั้งหมด |
+
+--------------------------------------------------------------------------------
+G.7 Audit Log (บันทึกประวัติการใช้งาน)
+--------------------------------------------------------------------------------
+
+| องค์ประกอบใน BACKEND_HANDOFF | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|
+| vayupak_audit_logs | MATCH | director.html:2727, superadmin.html:1780 | คีย์ LocalStorage สำหรับ audit log |
+| ฟิลด์ time/user/action/target/ip/status | PARTIAL | superadmin.html:1794-1801 (DEFAULT_AUDIT_LOGS) | โครงสร้างตรงกัน แต่ ip และ user ถูก hardcode |
+| addAuditLog (Super Admin) | MATCH | superadmin.html:1793-1805 | เขียนบันทึกลง LocalStorage |
+| addDirectorAuditLog (ผอ.) | MATCH | director.html:2723-2731 | เขียนบันทึกแยกสำหรับ ผอ. (เก็บสูงสุด 200 รายการ) |
+| แสดงตาราง audit log | MATCH | superadmin.html:2792-2813, director.html:2733-2765 | แสดงในแต่ละหน้าตามบทบาท |
+| ส่งออกรายงาน CSV | MATCH | superadmin.html:2815-2828 | exportAuditLog() สร้างไฟล์ CSV ดาวน์โหลด |
+| IP จริงและผู้ใช้จริง | MISMATCH | superadmin.html:1796-1799 | hardcode ip='10.240.12.88 (ภายใน)', user='ดร.วิทวัส พัฒนพงศ์' |
+| การกรอง audit log | NOT IMPLEMENTED | — | BACKEND_HANDOff:18 ระบุกรองตามวัน/ผู้ใช้/การกระทำ แต่โค้ดไม่มี |
+
+--------------------------------------------------------------------------------
+G.8 API Endpoints (จุดสิ้นสุด API)
+--------------------------------------------------------------------------------
+
+| Endpoint ใน BACKEND_HANDOff | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|
+| POST /api/v1/auth/login | NOT IMPLEMENTED | — | ไม่มีหน้า login ไม่มีการเรียก API |
+| GET /api/v1/auth/me | NOT IMPLEMENTED | — | โค้ดอ่านจาก LocalStorage 'vayupak_users' โดยตรง |
+| PUT /api/v1/users/profile | NOT IMPLEMENTED | — | โค้ดบันทึกลง LocalStorage โดยตรง (saveDirAccountProfile, saveSuperAccountProfile) |
+| GET /api/v1/superadmin/users | NOT IMPLEMENTED | — | โค้ดอ่านจาก LocalStorage (loadUsersData, superadmin.html:1761) |
+| POST /api/v1/superadmin/users | NOT IMPLEMENTED | — | โค้ดสร้างผู้ใช้ในหน่วยความจำแล้วบันทึก LocalStorage (saveUserForm, superadmin.html:2129) |
+| PUT /api/v1/superadmin/users/{id} | NOT IMPLEMENTED | — | โค้ดแก้ไขในหน่วยความจำแล้วบันทึก LocalStorage (saveUserForm, superadmin.html:2160) |
+| POST /api/v1/superadmin/users/{id}/reset-password | NOT IMPLEMENTED | — | โค้ดสุ่มรหัสชั่วคราวฝั่ง client (confirmResetPassword, superadmin.html:2264) |
+| GET /api/v1/documents/public | NOT IMPLEMENTED | — | โค้ดอ่านจาก LocalStorage หรือ fetch documents.json (app.js) |
+| GET /api/v1/documents | NOT IMPLEMENTED | — | โค้ดอ่านจาก LocalStorage 'vayupak_admin_docs' (admin.html:1474, superadmin.html:2275) |
+| GET /api/v1/documents/{id} | NOT IMPLEMENTED | — | โค้ดค้นหาใน array ในหน่วยความจำ (app.js:openDocModal) |
+| POST /api/v1/documents | NOT IMPLEMENTED | — | โค้ดสร้างเอกสารในหน่วยความจำแล้วบันทึก LocalStorage (submitCreateDocForm) |
+| PUT /api/v1/documents/{id} | NOT IMPLEMENTED | — | โค้ดแก้ไขในหน่วยความจำแล้วบันทึก LocalStorage (saveSuperAdminEditDoc, superadmin.html:2610) |
+| PATCH /api/v1/documents/{id}/status | NOT IMPLEMENTED | — | โค้ดแก้ไข boolean ใน array แล้วบันทึก LocalStorage (togglePublish/togglePin) |
+| POST /api/v1/documents/{id}/metrics | NOT IMPLEMENTED | — | โค้ดนับ views/downloads ในหน่วยความจำแล้ว render ซ้ำ (app.js:downloadDoc) |
+| GET /api/v1/director/approvals | NOT IMPLEMENTED | — | โค้ดรวมข้อมูลจาก LocalStorage สองคีย์ใน client (initApprovalData, director.html:1423) |
+| POST /api/v1/director/approvals/{id}/action | NOT IMPLEMENTED | — | โค้ดเปลี่ยนสถานะใน array แล้วบันทึก LocalStorage (approveDocument/rejectDocument, director.html:2274/2299) |
+| GET /api/v1/documents/trash | NOT IMPLEMENTED | — | โค้ดอ่านจาก LocalStorage 'vayupak_trash_docs' โดยตรง |
+| POST /api/v1/documents/{id}/soft-delete | NOT IMPLEMENTED | — | โค้ดย้ายจาก array หลักไป array ถังขยะแล้วบันทึก LocalStorage (executeDelete) |
+| POST /api/v1/documents/{id}/recover | NOT IMPLEMENTED | — | โค้ดย้ายจากถังขยะกลับไปคลังหลักแล้วบันทึก LocalStorage (recoverDoc) |
+| DELETE /api/v1/documents/{id}/permanent | NOT IMPLEMENTED | — | โค้ดลบออกจาก array ถังขยะแล้วบันทึก LocalStorage (permanentDeleteDoc) |
+| POST /api/v1/superadmin/trash/recover-all | NOT IMPLEMENTED | — | โค้ดกู้คืนทั้งหมดใน LocalStorage (superRecoverAllDocs, superadmin.html:3151) |
+| DELETE /api/v1/superadmin/trash/empty | NOT IMPLEMENTED | — | โค้ดล้างถังขยะใน LocalStorage (superEmptyTrashConfirm, superadmin.html:3178) |
+| POST /api/v1/files/upload | NOT IMPLEMENTED | — | โค้ดไม่ได้ใช้ FormData ใช้ Base64 Data URL แทน (BACKEND_HANDOFF_REVIEW:4) |
+
+ข้อสังเกตสำคัญ: ซอร์ซโค้ดมีคำสั่ง fetch() ไปยังเครือข่ายเพียงจุดเดียวคือ `fetch('assets/data/documents.json')` (assets/js/app.js และ superadmin.html:2282) endpoint อื่น ๆ ทั้งหมดใน BACKEND_HANDOff.txt เป็นข้อเสนอการออกแบบ (Proposed API Design) ที่ยังไม่ได้พัฒนา
+
+--------------------------------------------------------------------------------
+G.9 Database Tables (ตารางฐานข้อมูล)
+--------------------------------------------------------------------------------
+
+| ตารางใน BACKEND_HANDOff | สถานะ | หลักฐานจากซอร์ซโค้ด | หมายเหตุ |
+|---|---|---|---|
+| departments | NOT IMPLEMENTED | — | ไม่มีฐานข้อมูลจริง ใช้ LocalStorage |
+| categories | NOT IMPLEMENTED | — | ไม่มีฐานข้อมูลจริง ใช้ LocalStorage |
+| users | NOT IMPLEMENTED | — | เก็บใน LocalStorage 'vayupak_users' |
+| attachments | NOT IMPLEMENTED | — | ไม่มีตารางแยกไฟล์ ใช้ file_data_url ในตัวเอกสาร |
+| documents | NOT IMPLEMENTED | — | เก็บใน LocalStorage 'vayupak_admin_docs' / 'vayupak_director_docs' |
+| audit_logs | NOT IMPLEMENTED | — | เก็บใน LocalStorage 'vayupak_audit_logs' |
+
+================================================================================
+H. ข้อมูลที่แบ็กเอนด์ต้องรองรับ (10 รายการ)
+================================================================================
+
+จากการตรวจสอบซอร์ซโค้ดทั้งหมด แบ็กเอนด์ที่จะพัฒนาต้องรองรับข้อมูลและโครงสร้างดังต่อไปนี้:
+
+1. Document Fields (ฟิลด์เอกสาร)
+   - ต้องรองรับ: id, doc_no, title, description, note, category, category_label, department, urgency, is_pinned, is_published, display_scope, doc_type, link_url, period, period_start, period_end, period_mode, language, date_th, date, approval_status, requires_approval, director_note, file_name, file_size, file_url, file_data_url, views, downloads, created_by, updated_by, created_at, updated_at, deleted_at, deleted_by, approved_by, approved_at, rejected_at, rejected_by
+   - หมายเหตุ: โค้ดจริงใช้ director_note แทน note, ใช้สตริงภาษาไทยสำหรับวันที่ ไม่ใช่ ISO 8601
+
+2. User Fields (ฟิลด์ผู้ใช้งาน)
+   - ต้องรองรับ: id, username, password_hash, name, position, department, email, phone, role, roleName, permissions (array), status, lastLogin
+   - หมายเหตุ: password_hash ยังไม่มีในโค้ด แต่จำเป็นสำหรับระบบยืนยันตัวตนจริง
+
+3. Approval Status (สถานะการอนุมัติ)
+   - ค่าที่อนุญาต: pending, approved, revision เท่านั้น
+   - ตรรกะ: rejected_at/rejected_by มีค่า → revision; approved_at หรือ is_published === true → approved; อื่น ๆ → pending
+
+4. Workflow Actions (การดำเนินการในเวิร์กโฟลว์)
+   - สร้างเอกสาร (draft → pending ถ้า requires_approval=true, approved ถ้า false)
+   - อนุมัติเอกสาร (pending → approved, บันทึก approved_by/approved_at)
+   - ส่งกลับแก้ไข (pending → revision, บันทึก rejected_by/rejected_at)
+   - เผยแพร่/ยกเลิกเผยแพร่ (is_published true/false)
+   - ปักหมุด/ยกเลิกปักหมุด (is_pinned true/false)
+
+5. Permission Matrix (แมทริกซ์สิทธิ์)
+   - superadmin: create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit
+   - director: create_doc, approve_doc, view_audit
+   - officer: create_doc
+   - viewer: (ไม่มีสิทธิ์)
+   - ตรวจสอบสิทธิ์บนฝั่งเซิร์ฟเวอร์ทุก endpoint (ปัจจุบันบังคับเฉพาะฝั่ง client)
+
+6. File Metadata (เมตาดาต้าไฟล์)
+   - file_name, file_size, file_url, file_data_url (Base64 ในโค้ดปัจจุบัน)
+   - รองรับ doc_type: file/link/both
+   - แนวทางผลิต: เปลี่ยนจาก Base64 ใน LocalStorage เป็นไฟล์จริงบน storage แยกต่างหาก เก็บเฉพาะ URL
+
+7. Audit Log Fields (ฟิลด์บันทึกประวัติ)
+   - id, timestamp/เวลา, user/ชื่อผู้ใช้, action/การกระทำ, target/เป้าหมาย, ip/ไอพีแอดเดรส, status/สถานะ
+   - หมายเหตุ: โค้ดปัจจุบัน hardcode ip และ user จำเป็นต้องเปลี่ยนเป็นค่าจริงจาก request
+
+8. LocalStorage Keys (คีย์ LocalStorage ที่ต้องย้ายไปฐานข้อมูล)
+   - vayupak_admin_docs → ตาราง documents
+   - vayupak_director_docs → ตาราง documents (สถานะ workflow)
+   - vayupak_trash_docs → ตาราง documents (soft delete ผ่าน deleted_at)
+   - vayupak_users → ตาราง users
+   - vayupak_audit_logs → ตาราง audit_logs
+   - vayupak_starred → ตาราง user_bookmarks (หรือคงไว้ใน client)
+   - preferred_font_size → ตาราง user_preferences (หรือคงไว้ใน client)
+
+9. API Needed (API ที่ต้องพัฒนา)
+   - POST /api/v1/auth/login, GET /api/v1/auth/me, PUT /api/v1/users/profile
+   - GET/POST/PUT /api/v1/superadmin/users, POST /api/v1/superadmin/users/{id}/reset-password
+   - GET/POST/PUT/PATCH /api/v1/documents, POST /api/v1/documents/{id}/metrics
+   - GET /api/v1/director/approvals, POST /api/v1/director/approvals/{id}/action
+   - GET/POST/DELETE /api/v1/documents/trash และ sub-endpoints สำหรับ recover/permanent
+   - POST /api/v1/superadmin/trash/recover-all, DELETE /api/v1/superadmin/trash/empty
+   - POST /api/v1/files/upload (multipart/form-data)
+   - GET /api/v1/audit-logs, POST /api/v1/audit-logs/export
+
+10. Decisions Needed (ข้อที่ต้องตัดสินใจ)
+    - ระบบยืนยันตัวตน: ใช้ login ภายใน หรือ Single Sign-On (SSO) ของกระทรวงการคลัง
+    - การเก็บไฟล์: รับ Base64 ผ่าน JSON (ไม่ต้องแก้ frontend) หรือใช้ multipart/form-data API แยก (ต้องแก้ frontend เล็กน้อย)
+    - โครงสร้างคอลัมน์และชนิดข้อมูลใน PostgreSQL (ยังเป็นร่างใน BACKEND_HANDOff.txt)
+    - กรอบเวลาการพัฒนาและแผนย้ายข้อมูลจาก LocalStorage
+    - แมทริกซ์สิทธิ์ที่ละเอียดว่าบทบาทใดเข้าถึง endpoint ใดบ้าง
+
+================================================================================
+I. การตรวจสอบรายงานเก่า Report/00-frontend-full-audit.txt (อ่านอย่างเดียว ไม่แก้ไข)
+================================================================================
+
+รายงานเก่า Report/00-frontend-full-audit.txt มี 15 หัวข้อ (A–O) เขียนเป็นภาษาไทย อ้างอิงไฟล์และบรรทัดจริง มีโครงสร้างที่ดี แต่พบข้อผิดพลาดและข้อขัดแย้งดังต่อไปนี้ (รายงานเก่าไม่ได้ถูกแก้ไข):
+
+1. บรรทัด 34: มีข้อความ "ププレ完全な이름ฟิลด์" ซึ่งเป็นตัวอักษรปะปนระหว่างภาษาเกาหลีและไทย เป็นข้อความที่อ่านไม่ออก น่าจะเป็นข้อความที่เหลือจากการแก้ไขหรืออักขระแปลกปลอม
+2. บรรทัด 69-71: ระบุว่า BACKEND_HANDOff.txt มีขนาด 63,090 ไบต์ และ BACKEND_HANDOff_REVIEW.txt มีขนาด 30,554 ไบต์ ตรงกับขนาดไฟล์จริงที่อ่านได้
+3. บรรทัด 76-79: ระบุว่า index.html ขนาด 36,186 ไบต์ index.php ขนาด 36,183 ไบต์ ไม่สามารถยืนยันได้จากการอ่านในครั้งนี้ (ไฟล์เหล่านี้ไม่อยู่ในไดเรกทอรีปัจจุบันที่ตรวจสอบ)
+4. บรรทัด 81-86: ระบุว่า assets/js/app.js ขนาด 59,222 ไบต์ ไม่สามารถยืนยันได้จากการอ่านในครั้งนี้ (ขนาดไฟล์จริงอาจแตกต่าง)
+5. บรรทัด 95-104: ระบุว่า admin.html ขนาด 178,018 ไบต์ director.html ขนาด 176,114 ไบต์ superadmin.html ขนาด 189,125 ไบต์ แต่ขนาดจริงจากการอ่านคือ director.html 2,854 บรรทัด superadmin.html 3,200 บรรทัด (จำนวนบรรทัดไม่ตรงกับขนาดไบต์ที่ระบุ อาจเป็นเพราะวัดคนละหน่วย)
+6. บรรทัด 108-109: ระบุว่ายังไม่ได้อ่านสคริปต์ inline ใน director.html และ superadmin.html ส่วนที่เกิน 200 บรรทัดแรก แต่ในความเป็นจริงการตรวจสอบครั้งนี้อ่านครบถ้วนทั้งสองไฟล์แล้ว (director.html 2,854 บรรทัด, superadmin.html 3,200 บรรทัด)
+7. บรรทัด 136-137: ระบุว่าไม่มี build step และไม่มี package.json/npm ตรงกับความจริง
+8. บรรทัด 233-239: ระบุ 7 คีย์ LocalStorage ตรงกับความจริงทุกประการ
+9. บรรทัด 282-283: ระบุ doc_type มีค่า file/link/both แต่โค้ดจริงจัดการเฉพาะ file/link ใน UI (both ระบุได้ใน seed data เท่านั้น) → ควรแก้เป็น PARTIAL
+10. บรรทัด 305-306: ระบุว่าฟิลด์ category_label, director_note, approved_by/approved_at, deleted_at/deleted_by, ภาษาไทย/อังกฤษ ไม่มีในโค้ดปัจจุบัน แต่ในความเป็นจริงมีในโค้ดแล้ว (director.html:1810 สำหรับ category_label, director.html:1664/1795 สำหรับ director_note, director.html:2284-2285/2309-2310 สำหรับ approved_by/approved_at/rejected_at/rejected_by, superadmin.html:2737-2739 สำหรับ deleted_at/deleted_by) → ข้อความในรายงานเก่าผิดพลาด
+11. บรรทัด 339-341: ระบุเวิร์กโฟลว์ draft → pending → approved/published → trash → recover/permanent delete ตรงกับความจริง
+12. บรรทัด 382-389: ระบุว่ามีการเรียกเครือข่ายจริงเพียงครั้งเดียว (fetch documents.json) ตรงกับความจริง
+13. บรรทัด 409-421: ระบุความเสี่ยงด้านความปลอดภัยหลายประการ ตรงกับความจริง (ไม่มี authentication, ไม่มี authorization ฝั่งเซิร์ฟเวอร์, LocalStorage ถูกแก้ไขได้, audit log hardcode IP และผู้ใช้)
+14. บรรทัด 487-535: ส่วนสรุปคำถาม 12 ข้อ ตรงกับความจริงส่วนใหญ่ แต่คำถามที่ 7 ระบุว่า fetch "assets/data/documentsimovel.json" ซึ่งน่าจะเป็นการพิมพ์ผิด (ควรเป็น documents.json)
+15. บรรทัด 541-552: การยืนยันว่าไม่มีการแก้ไขซอร์ซโค้ด ตรงกับความจริงของการตรวจสอบครั้งนี้
+
+สรุป: รายงานเก่ามีเนื้อหาครอบคลุมดี แต่มีข้อผิดพลาดเรื่องอักขระแปลกปลอม (บรรทัด 34), ขนาดไฟล์บางรายการที่อาจไม่ตรง, การอ้างอิงว่าไม่ได้อ่านสคริปต์ส่วนท้ายของ director.html/superadmin.html (ไม่จริงในครั้งนี้), และการระบุว่าฟิลด์บางตัวไม่มีในโค้ดทั้งที่มีจริง (category_label, director_note, ฯลฯ) รวมถึงข้อผิดพลาดพิมพ์ในชื่อไฟล์ JSON (documentsimovel.json)
+
+================================================================================
+J. ข้อผิดพลาดและข้อขัดแย้งที่พบในรายงานเก่า (ไม่ได้แก้ไขรายงานเก่า)
+================================================================================
+
+| # | ตำแหน่งในรายงานเก่า | ข้อผิดพลาด | ความจริงจากซอร์ซโค้ด |
+|---|---|---|---|
+| 1 | บรรทัด 34 | ข้อความ "ププレ完全な이름ฟิลด์" อ่านไม่ออก ปะปนภาษาเกาหลีและไทย | เป็นอักขระแปลกปลอม ควรลบออกหรือแก้ไขเป็นภาษาไทยที่อ่านได้ |
+| 2 | บรรทัด 108-109 | อ้างว่ายังไม่ได้อ่านสคริปต์ส่วนท้ายของ director.html/superadmin.html | การตรวจสอบครั้งนี้อ่านครบถ้วนแล้ว (director.html 2,854 บรรทัด, superadmin.html 3,200 บรรทัด) |
+| 3 | บรรทัด 305-306 | อ้างว่าฟิลด์ category_label, director_note, approved_by/approved_at, deleted_at/deleted_by, ภาษาไทย/อังกฤษ ไม่มีในโค้ด | มีจริงในโค้ด: category_label (director.html:1810, superadmin.html:2665), director_note (director.html:1664), approved_by/approved_at (director.html:2284-2285), rejected_at/rejected_by (director.html:2309-2310), deleted_at/deleted_by (superadmin.html:2737-2739), language (superadmin.html:2634, ใช้ "ภาษาไทย"/"English") |
+| 4 | บรรทัด 7 | คำถามที่ 7 อ้างถึงไฟล์ "documentsimovel.json" | ชื่อไฟล์ที่ถูกคือ "assets/data/documents.json" (น่าจะพิมพ์ผิด) |
+| 5 | บรรทัด 282-283 | อ้างว่า doc_type มีค่า file/link/both | โค้ดจริงจัดการเฉพาะ file/link ใน UI both มีเฉพาะใน seed data (documents.json) |
+| 6 | บรรทัด 69-104 | ระบุขนาดไฟล์เป็นไบต์สำหรับไฟล์ HTML หลายรายการ | ไม่สามารถยืนยันได้จากการอ่านในครั้งนี้ (ไฟล์บางรายการไม่อยู่ในไดเรกทอรีปัจจุบัน) |
+
+หมายเหตุ: รายงานเก่า Report/00-frontend-full-audit.txt ถูกอ่านเพื่อตรวจสอบเท่านั้น ไม่มีการแก้ไขหรือเขียนทับตามข้อกำหนด READ-ONLY
+
+================================================================================
+K. สรุปผลการตรวจสอบและการยืนยันว่าไม่มีการแก้ไขซอร์ซโค้ด
+================================================================================
+
+1) สรุปผลการตรวจสอบ
+   - ตรวจสอบซอร์ซโค้ดฝั่ง frontend ครบถ้วนทั้งหมด: director.html (2,854 บรรทัด), superadmin.html (3,200 บรรทัด), assets/js/app.js, assets/data/documents.json (14 เอกสาร), BACKEND_HANDOff.txt, BACKEND_HANDOff_REVIEW.txt, รายงานเก่า Report/00-frontend-full-audit.txt
+   - ระบบปัจจุบันทำงานแบบ client-side simulation ใช้ LocalStorage 7 คีย์ เป็นที่เก็บข้อมูลหลัก
+   - มีการเรียกเครือข่ายจริงเพียงจุดเดียว: fetch('assets/data/documents.json')
+   - API ทั้งหมดที่ระบุใน BACKEND_HANDOff.txt (18-22 endpoint) ยังเป็นข้อเสนอการออกแบบ ยังไม่ได้พัฒนา
+   - อัปโหลดไฟล์ใช้ Base64 Data URL ผ่าน FileReader.readAsDataURL ไม่ใช่ multipart/form-data
+   - ไม่มีระบบยืนยันตัวตน (ไม่มีหน้า login, ไม่มี JWT/Bearer token)
+   - บทบาทและสิทธิ์ถูกกำหนดไว้ครบถ้วนใน superadmin.html DEFAULT_USERS (8 บัญชี, 4 บทบาท, 6 สิทธิ์)
+   - เวิร์กโฟลว์เอกสาร: draft → pending → approved/revision → published → trash (soft delete) → recover/permanent delete
+   - ถังขยะ: ผอ. กู้คืนได้เฉพาะแผนกตน, Super Admin กู้คืน/ล้างได้ทั้งหมดจากทุกหน่วยงาน
+
+2) ตารางสรุปสถานะการตรวจสอบ (สรุปจากตาราง G)
+
+| หมวดหมู่ | MATCH | PARTIAL | MISMATCH | NOT IMPLEMENTED | UNKNOWN |
+|---|---|---|---|---|---|
+| Document Fields | มากกว่า 20 ฟิลด์ | ประมาณ 10 ฟิลด์ | 0 | 0 | 0 |
+| User Fields | 11 ฟิลด์ | 0 | 0 | 1 (password_hash) | 0 |
+| Roles & Permissions | 4 บทบาท + 6 สิทธิ์ | 0 | 0 | 0 | 0 |
+| Approval Workflow | 6 องค์ประกอบ | 1 (requires_approval) | 0 | 0 | 0 |
+| File Management | 5 องค์ประกอบ | 2 | 1 (multipart vs Base64) | 1 (ขนาดสูงสุด 50 MB) | 0 |
+| Trash & Restore | 6 องค์ประกอบ | 0 | 0 | 1 (30-day window) | 0 |
+| Audit Log | 5 องค์ประกอบ | 1 | 1 (IP/user hardcode) | 1 (การกรอง) | 0 |
+| API Endpoints | 1 (documents.json fetch) | 0 | 0 | ประมาณ 20 endpoint | 0 |
+| Database Tables | 0 | 0 | 0 | 6 ตาราง | 0 |
+
+3) การยืนยันว่าไม่มีการแก้ไขซอร์ซโค้ด
+   - การตรวจสอบครั้งนี้ดำเนินในโหมด READ-ONLY อย่างเคร่งครัด
+   - ไม่มีการแก้ไข, เพิ่ม, ลบ หรือเขียนทับไฟล์ซอร์ซโค้ดหรือไฟล์กำหนดค่าใด ๆ ในโครงการ /c/dev/vayupak-frontend
+   - ไม่มีการเปลี่ยนแปลง dependency, package.json (ไม่มีอยู่แล้ว), หรือการติดตั้งไลบรารีใหม่
+   - ไม่มีการสร้างฐานข้อมูล, ไม่มีการเชื่อมต่อระบบจริง (production), และไม่มีการเปิดเผยรหัสผ่านหรือข้อมูลลับใด ๆ
+   - ไม่มีการแก้ไขประวัติการส่งงาน (git history) และไม่มีการ push ไปยัง remote repository
+   - ไฟล์ใหม่เพียงไฟล์เดียวที่สร้างขึ้นคือ Report/01-frontend-audit-completion.txt ภายใต้โฟลเดอร์ Report/ ที่สร้างขึ้นใหม่เท่านั้น
+   - รายงานเก่า Report/00-frontend-full-audit.txt ถูกอ่านเพื่อตรวจสอบเท่านั้น ไม่ได้แก้ไข
+
+4) คำยืนยัน
+   ยืนยันว่าไม่มีซอร์ซโค้ดหรือไฟล์กำหนดค่าใด ๆ ถูกแก้ไขในระหว่างการตรวจสอบนี้ และรายงานนี้จัดทำขึ้นเพื่อเป็นเอกสารอ้างอิงสำหรับทีมแบ็กเอนด์ในการพัฒนาระบบ backend ต่อไป
+
+================================================================================
+L. ข้อมูลที่ยังไม่ทราบ (Unknown / Open Items)
+================================================================================
+
+1. รายละเอียดปลายทาง API ที่แน่ชด (base URL, headers, versioning) นอกจากที่ระบุใน BACKEND_HANDOff.txt ว่าใช้ http://127.0.0.1:3000/api
+2. โครงสร้างคอลัมน์และชนิดข้อมูลที่แน่ชดของแต่ละตารางใน PostgreSQL (ยังเป็นร่างใน BACKEND_HANDOff.txt)
+3. แมทริกซ์สิทธิ์ที่ละเอียดว่าบทบาทใดสามารถเข้าถึง endpoint ใดบ้าง
+4. กรอบเวลาการพัฒนาแบ็กเอนด์และแผนการย้ายข้อมูลจาก LocalStorage
+5. ชนิดไฟล์และขนาดสูงสุดที่อนุญาตในระบบปัจจุบัน
+6. ตำแหน่งเก็บไฟล์จริงในแบ็กเอนด์ที่จะสร้าง
+7. ผู้อำนวยการสามารถอนุมัติเอกสารของแผนกใดได้บ้าง (จำกัดแผนกหรือไม่)
+8. มีกระบวนการลงนามดิจิทัลหรือไม่
+9. รายละเอียด endpoint, method, path, request/response schema ที่แน่ชดของทุก endpoint
+10. ข้อกำหนดด้านความปลอดภัยและการปฏิบัติตามกฎระเบียบของภาครัฐไทยที่ระบบต้องเป็นไปตาม
+11. รายละเอียดของไฟล์ภาพไบนารี (logo.png, img/Ministry.webp) นอกจากชื่อ/ขนาด/ชนิด
+12. ระบบยืนยันตัวตน: ใช้ login ภายใน หรือ Single Sign-On (SSO) ของกระทรวงการคลัง
+13. การเก็บไฟล์: รับ Base64 ผ่าน JSON หรือใช้ multipart/form-data API แยกต่างหาก
+
+================================================================================
+สิ้นสุดรายงาน
+================================================================================

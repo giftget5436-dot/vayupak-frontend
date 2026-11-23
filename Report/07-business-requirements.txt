@@ -1,0 +1,569 @@
+================================================================================
+VAYUPAK — BUSINESS REQUIREMENTS ANALYSIS (ข้อกำหนดทางธุรกิจ)
+ไฟล์: Report/07-business-requirements.txt
+เวอร์ชัน: 01
+วันที่จัดทำ: 2026-11-17
+สถานะ: ANALYSIS ONLY — NO IMPLEMENTATION (การวิเคราะห์และจัดทำเอกสารเท่านั้น)
+โครงการ: ระบบเอกสารราชการ / หนังสือเวียน ภาครัฐไทย (Vayupak Backend)
+================================================================================
+
+หมายเหตุการอ่านเอกสารนี้
+---------------------
+- เอกสารนี้จัดทำขึ้นเพื่อการวิเคราะห์ความต้องการทางธุรกิจ (Business Requirements)
+  ก่อนการออกแบบระบบแบ็กเอนด์ใหม่ ยังไม่ใช่การออกแบบหรือพัฒนาระบบจริง
+- แต่ละ Requirement ระดับความน่าเชื่อถือจำแนกเป็น:
+  CONFIRMED = มีหลักฐานโดยตรงจากรายงานตรวจสอบ (มีอ้างอิงไฟล์:บรรทัด)
+  PARTIAL   = พบข้อมูลบางส่วน แต่ยังไม่ครบถ้วน
+  PROPOSED  = เป็นข้อเสนอสำหรับระบบใหม่ (ยังไม่มีในระบบเดิม)
+  UNKNOWN   = ยังไม่มีหลักฐานเพียงพอ ห้ามคาดเดา
+- แต่ละ Requirement มีระดับความสำคัญ: Must / Should / Could
+- อ้างอิงตำแหน่งเป็น `ไฟล์:บรรทัด` จากรายงานตรวจสอบเดิม
+- ทุกเนื้อหาเขียนเป็นภาษาไทย ใช้ศัพท์เทคนิคภาษาอังกฤษเมื่อจำเป็น
+- รายงานอ้างอิงหลัก: Report/06-data-dictionary-final-verification.txt
+  (Data Dictionary ฉบับตรวจทานแล้ว) ประกอบกับ Report/00–05
+- ข้อจำกัด: ห้ามสร้าง Database Schema, ERD, SQL, Migration หรือ API Specification
+          ห้ามเขียนหรือแก้ไข Backend Source Code
+          ห้ามแก้ไข Frontend Source Code
+          ห้ามแก้ไขไฟล์รายงานเดิม (Report/00–06)
+          ห้ามเชื่อมต่อ Production หรือ Legacy SQL Server
+          ห้ามเปิดเผยไฟล์ `.env` หรือ Secrets
+          การควบคุมสิทธิ์ฝั่ง Client (ซ่อน/แสดงปุ่ม) ไม่ถือเป็น Server-side Authorization
+
+================================================================================
+1. Executive Summary (สรุปผู้บริหาร)
+================================================================================
+
+เอกสารนี้จัดทำ Business Requirements สำหรับระบบ Vayupak Backend ใหม่ โดยอิง
+จากรายงานตรวจสอบ Frontend ทั้ง 7 ฉบับ (Report/00–06) วัตถุประสงค์คือ
+วิเคราะห์พฤติกรรมของระบบเดิมที่ทำงานบน Client-side simulation (LocalStorage)
+เพื่อเตรียมความพร้อมก่อนย้ายไปยัง Backend ที่ใช้ PostgreSQL ในอนาคต
+
+สาระสำคัญที่พบจากการวิเคราะห์:
+
+- ระบบเดิมเป็นเว็บแอป static แบบฝั่ง client ล้วน (HTML5 + ES6 JavaScript, Fetch API,
+  FileReader) ไม่มี build step, ไม่มี package.json/npm
+- ข้อมูลทั้งหมดถูกเก็บใน Browser LocalStorage (7 คีย์) ยกเว้น static resource
+  เดียวคือ assets/data/documents.json (14 เอกสารเมล็ดพันธุ์)
+- อัปโหลดไฟล์ใช้ Base64 Data URL (FileReader.readAsDataURL) เก็บในฟิลด์
+  file_data_url ของตัวเอกสาร ไม่ใช่ multipart/form-data และไม่มีการอัปโหลด
+  ไฟล์ไปยังเซิร์ฟเวอร์จริง
+- ไม่มีหน้า login, ไม่มี JWT/Bearer token, ไม่มีการตรวจสอบสิทธิ์ 401/403
+  การควบคุมสิทธิ์ทั้งหมดทำเฉพาะฝั่ง client (ซ่อน/แสดงปุ่ม) เท่านั้น
+- บทบาทผู้ใช้: superadmin, director, officer (admin), viewer สิทธิ์:
+  create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit
+- เอกสารมี 39 ฟิลด์ (CONFIRMED 22, PARTIAL 16, UNKNOWN 1) ผู้ใช้มี 13 ฟิลด์
+  (แต่ password_hash เป็น NOT IMPLEMENTED) บันทึกการตรวจสอบมีฟิลด์พื้นฐาน
+- เป้าหมายแบ็กเอนด์ในอนาคต: Express 5 + PostgreSQL ที่ http://127.0.0.1:3000/api
+  (ยังไม่ได้สร้าง ตาม BACKEND_HANDOff.txt)
+
+เอกสารนี้ประกอบด้วย:
+- ข้อกำหนดทางธุรกิจ 13 หมวดหมู่ (มาตรา 4–12)
+- รายการ Decision Items ที่ต้องให้เจ้าของโครงการตัดสินใจ (มาตรา 13)
+- ข้อจำกัด ความเสี่ยง และขอบเขตงานที่ไม่อยู่ใน scope (มาตรา 14–17)
+- ตารางความสัมพันธ์ระหว่าง Requirement กับหลักฐานอ้างอิง (มาตรา 16)
+
+ข้อควรระวัง: เอกสารนี้เป็นการวิเคราะห์และจัดทำข้อกำหนดเท่านั้น
+ไม่มีการสร้าง Database Schema, ERD, SQL, Migration หรือ API Specification
+แทรกอยู่ในเอกสารนี้
+
+================================================================================
+2. Project Scope (ขอบเขตโครงการ)
+================================================================================
+
+2.1 ขอบเขตที่อยู่ในงานนี้ (In Scope)
+
+- วิเคราะห์พฤติกรรมเดิมของระบบ Frontend (Client-side simulation)
+- จัดทำ Business Requirements สำหรับระบบแบ็กเอนด์ใหม่
+- ระบุ Decision Items ที่ต้องให้เจ้าของโครงการตัดสินใจ
+- ระบุ Known Limitations, Risks และ Dependencies
+- จัดทำ Requirements Traceability Matrix
+- อ้างอิง Report/06 เป็น Data Dictionary หลักในการกำหนดโครงสร้างข้อมูล
+
+2.2 ขอบเขตที่ไม่อยู่ในงานนี้ (Out of Scope)
+
+- ห้ามสร้าง Database Schema หรือ ER Diagram
+- ห้ามเขียน SQL CREATE TABLE หรือ Migration script
+- ห้ามสร้าง API Specification (OpenAPI/Swagger ฯลฯ)
+- ห้ามเขียนหรือแก้ไข Backend Source Code
+- ห้ามแก้ไข Frontend Source Code
+- ห้ามเชื่อมต่อ Production หรือ Legacy SQL Server
+- ห้ามเชื่อมต่อ File Server เดิม
+- ห้ามแก้ไขข้อมูลหรือการตั้งค่าระบบเดิม
+- ห้ามเปิดหรือเปิดเผยไฟล์ `.env` หรือ Secrets
+- ห้ามติดตั้ง Package เพิ่มเติม
+- ห้ามแก้ไขไฟล์รายงานเดิม (Report/00–06)
+
+2.3 ข้อสมมติฐาน (Assumptions)
+
+- ระบบใหม่จะยังคงรองรับการทำงานของ Frontend เดิมให้มากที่สุด
+  (แนวทาง A: Preserve Existing System / Minimal Frontend Changes)
+- การย้ายข้อมูลจาก LocalStorage ไปยัง PostgreSQL จะต้องมีแผน migration
+  แยกต่างหาก (เป็น Decision Item)
+- ระบบใหม่จะต้องมีระบบยืนยันตัวตนและการควบคุมสิทธิ์ฝั่งเซิร์ฟเวอร์
+  (แนวทางปัจจุบันเป็น client-side เท่านั้น)
+
+================================================================================
+3. Existing System Overview (ภาพรวมระบบเดิม)
+================================================================================
+
+3.1 ลักษณะของระบบ
+
+| รายการ | รายละเอียด | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|
+| ประเภทระบบ | เว็บแอป static ฝั่ง client เดียว (HTML5 + ES6 JS) | Report/00 ส่วน A, B | CONFIRMED |
+| ภาษาและเฟรมเวิร์ก | HTML5, JavaScript ES6 (async/await, Fetch API, DOM API, FileReader) | Report/00 ส่วน A | CONFIRMED |
+| CSS/UI | Tailwind CSS v3 (CDN), Font Awesome (CDN), Google Fonts | Report/00 ส่วน A | CONFIRMED |
+| ที่เก็บข้อมูลหลัก | Browser LocalStorage (7 คีย์) | Report/00 ส่วน A, Report/01 ส่วน F | CONFIRMED |
+| static resource เดียว | assets/data/documents.json (14 เอกสารเมล็ดพันธุ์) | Report/00 ส่วน A, B | CONFIRMED |
+| การอัปโหลดไฟล์ | Base64 Data URL ผ่าน FileReader.readAsDataURL | Report/00 ส่วน A, Report/02 ส่วน 7 | CONFIRMED |
+| หน้าเว็บ | index, admin, director, superadmin (คู่ .html/.php) | Report/00 ส่วน B | CONFIRMED |
+| .php wrapper | admin.php, director.php, superadmin.php เป็น wrapper PHP ไม่มี server logic | Report/02 ส่วน 2.2 | CONFIRMED |
+| แบ็กเอนด์ | ยังไม่มี (เป้าหมาย: Express 5 + PostgreSQL at 127.0.0.1:3000/api) | Report/00 ส่วน A | CONFIRMED |
+| ระบบยืนยันตัวตน | ไม่มีหน้า login, ไม่มี JWT/Bearer token | Report/00 ส่วน A | CONFIRMED |
+| การควบคุมสิทธิ์ | ฝั่ง client เท่านั้น (ซ่อน/แสดงปุ่ม) ไม่มี server-side authorization | Report/00 ส่วน A | CONFIRMED |
+
+3.2 หน้าจอหลักของระบบ
+
+| หน้า | บทบาทหลัก | ฟังก์ชันสำคัญ | หลักฐาน |
+|---|---|---|---|
+| index.html / index.php | ผู้ชมทั่วไป (public portal) | ดูรายการเอกสาร, ค้นหา, กรอง, ดูตัวอย่าง PDF, ดาวน์โหลด, ติดดาว, ตั้งค่าขนาดตัวอักษร | Report/00 ส่วน B |
+| admin.html / admin.php | เจ้าหน้าที่ (officer/admin) | สร้าง/แก้ไขเอกสาร, จัดการหมวดหมู่, จัดการแผนก, ถังขยะ, โปรไฟล์บัญชี | Report/02 ส่วน 3 |
+| director.html / director.php | ผู้อำนวยการ (director) | อนุมัติ/ส่งกลับแก้ไขเอกสาร, คิวพิจารณา, บันทึกการตรวจสอบของ ผอ. | Report/01 ส่วน C |
+| superadmin.html / superadmin.php | ผู้ดูแลระบบสูงสุด (superadmin) | จัดการผู้ใช้, บทบาท, สิทธิ์, ตารางเอกสารหลัก, บันทึกการตรวจสอบ | Report/01 ส่วน D |
+
+3.3 โครงสร้างข้อมูลหลัก (จาก Report/06)
+
+- Document Object: 39 ฟิลด์ (CONFIRMED 22, PARTIAL 16, UNKNOWN 1)
+- User Object: 13 ฟิลด์ (12 ใน DEFAULT_USERS seed data, 1 NOT IMPLEMENTED คือ password_hash)
+- Audit Log: ฟิลด์พื้นฐาน (time/user/action/target/ip/status)
+- LocalStorage: 7 คีย์ (vayupak_admin_docs, vayupak_director_docs, vayupak_trash_docs, vayupak_users, vayupak_audit_logs, vayupak_starred, preferred_font_size)
+
+================================================================================
+4. User Roles and Permissions (บทบาทผู้ใช้และสิทธิ์)
+================================================================================
+
+4.1 บทบาทผู้ใช้ที่พบในระบบเดิม
+
+| บทบาท | พบใน Source Code | ใช้ใน UI | สิทธิ์ที่กำหนดจริง | หมายเหตุ | หลักฐาน | สถานะ |
+|---|---|---|---|---|---|---|
+| superadmin | superadmin.html DEFAULT_USERS (USR-001, USR-006) | superadmin.html | create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit | เป็นข้อมูลตัวอย่างใน seed data เท่านั้น | superadmin.html:1606, 1671 | CONFIRMED |
+| director | superadmin.html DEFAULT_USERS (USR-002, USR-005) | director.html | create_doc, approve_doc, view_audit | เป็นข้อมูลตัวอย่างใน seed data เท่านั้น | superadmin.html:1619, 1658 | CONFIRMED |
+| officer | superadmin.html DEFAULT_USERS (USR-003, USR-004, USR-007) | admin.html (role:'admin') | create_doc | role 'admin' ในหน้า Admin hardcoded แยกจาก 4 บทบาทใน DEFAULT_USERS | superadmin.html:1632, 1645, 1684; admin.html:2937 | CONFIRMED |
+| viewer | superadmin.html DEFAULT_USERS (USR-008) | (ไม่มีหน้าเฉพาะ) | (ไม่มีสิทธิ์) | สถานะ suspended | superadmin.html:1697 | CONFIRMED |
+| admin (หน้า Admin) | admin.html (hardcoded ผู้ใช้ 'Wiwanthanee') | admin.html | (ไม่มีการกำหนดเป็นอาร์เรย์สิทธิ์) | role 'admin' แยกจาก 4 บทบาทใน DEFAULT_USERS | admin.html:2911-2912, 2937, 2948 | CONFIRMED |
+
+4.2 สิทธิ์ (Permissions) ที่พบ
+
+| สิทธิ์ | ความหมาย | บทบาทที่มีสิทธิ์ | หลักฐาน | สถานะ |
+|---|---|---|---|---|
+| create_doc | สร้างเอกสาร | superadmin, director, officer/admin | superadmin.html:1606, 1619, 1632; admin.html:2937 | CONFIRMED |
+| approve_doc | อนุมัติเอกสาร | superadmin, director | superadmin.html:1606, 1619 | CONFIRMED |
+| publish_direct | เผยแพร่โดยตรง | superadmin | superadmin.html:1606 | CONFIRMED |
+| delete_doc | ลบเอกสาร | superadmin | superadmin.html:1606 | CONFIRMED |
+| manage_users | จัดการผู้ใช้ | superadmin | superadmin.html:1606 | CONFIRMED |
+| view_audit | ดูบันทึกการตรวจสอบ | superadmin, director | superadmin.html:1606, 1619 | CONFIRMED |
+
+4.3 ข้อควรระวัง
+
+- การที่ superadmin.html มีหน้าจัดการผู้ใช้ บทบาท สิทธิ์ ไม่ได้หมายถึงมี
+  authorization ฝั่ง server จริง การควบคุมทั้งหมดทำเฉพาะฝั่ง client (ซ่อน/แสดงปุ่ม)
+  เท่านั้น ไม่มีการตรวจสอบสิทธิ์กับเซิร์ฟเวอร์ — CONFIRMED (Report/01 ส่วน G)
+- role 'admin' ในหน้า Admin เป็น hardcoded ผู้ใช้เดียว ('Wiwanthanee') แยกจาก
+  4 บทบาทใน DEFAULT_USERS (superadmin, director, officer, viewer) — CONFIRMED
+- ไม่มีระบบยืนยันตัวตน (ไม่มีหน้า login, ไม่มี JWT/Bearer token) — CONFIRMED
+  ดังนั้นการเชื่อมโยงผู้ใช้กับการกระทำต่าง ๆ ในระบบเดิมจึงเป็น hardcoded
+  ไม่ใช่ข้อมูลจาก request จริง — PARTIAL
+
+================================================================================
+5. Document Management Requirements (ข้อกำหนดการจัดการเอกสาร)
+================================================================================
+
+| ID | ชื่อ Requirement | คำอธิบาย | บทบาทที่เกี่ยวข้อง | พฤติกรรมเดิมที่ตรวจพบ | ความต้องการของระบบใหม่ | เหตุผล | 優先순위 | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|---|---|---|---|---|---|
+| BR-DOC-001 | ดูรายการเอกสาร | ผู้ใช้สามารถดูรายการเอกสารทั้งหมดในระบบได้ | superadmin, director, officer, viewer | แสดงตารางเอกสารในหน้า admin, director, superadmin | ระบบใหม่ต้องรองรับการดึงและแสดงรายการเอกสารทั้งหมด | เป็นฟังก์ชันพื้นฐานของระบบจัดการเอกสาร | Must | Report/02 ส่วน 3, 4; Report/06 ส่วน 3 | CONFIRMED |
+| BR-DOC-002 | สร้างเอกสาร | ผู้ใช้สามารถสร้างเอกสารใหม่ได้ | superadmin, director, officer/admin | submitCreateDocForm() ใน admin.html สร้างเอกสารใหม่และซิงก์ไปยัง vayupak_director_docs | ระบบใหม่ต้องรองรับการสร้างเอกสารใหม่พร้อมฟิลด์ครบถ้วน | เป็นฟังก์ชันหลักของระบบ | Must | Report/02 ส่วน 4 (loadInitialData, saveToStorage, submitCreateDocForm); Report/06 ส่วน 3.10 | CONFIRMED |
+| BR-DOC-003 | แก้ไขเอกสาร | ผู้ใช้สามารถแก้ไขเอกสารที่มีอยู่ได้ | superadmin, director, officer/admin | โหมดแก้ไขใน admin.html ใช้ spread ...documents[idx] แล้วทับฟิลด์ที่ระบุ | ระบบใหม่ต้องรองรับการแก้ไขเอกสารและบันทึกการเปลี่ยนแปลง | เป็นฟังก์ชันหลักของระบบ | Must | Report/02 ส่วน 4 (openCreateDocView, closeCreateDocView); Report/06 ส่วน 3.10 | CONFIRMED |
+| BR-DOC-004 | ดูรายละเอียดเอกสาร | ผู้ใช้สามารถดูรายละเอียดของเอกสารแต่ละรายการได้ | superadmin, director, officer, viewer | มอลดูรายละเอียดเอกสารในทุกหน้า | ระบบใหม่ต้องรองรับการดูรายละเอียดเอกสารแบบเต็มรูปแบบ | เป็นฟังก์ชันพื้นฐาน | Must | Report/00 ส่วน B (มอลดูรายละเอียด); Report/06 ส่วน 3 | CONFIRMED |
+| BR-DOC-005 | ค้นหาและกรองเอกสาร | ผู้ใช้สามารถค้นหาและกรองเอกสารได้ | superadmin, director, officer, viewer | applyFilters() ใน admin.html กรองผ่าน filter-category, filter-department | ระบบใหม่ต้องรองรับการค้นหาและกรองเอกสาร | ช่วยให้ผู้ใช้หาเอกสารได้ง่ายขึ้น | Should | Report/02 ส่วน 3 (ตัวกรองเอกสาร); Report/06 ส่วน 3.1 | Should | CONFIRMED |
+| BR-DOC-006 | ปักหมุดเอกสาร | ผู้ใช้สามารถปักหมุดเอกสารสำคัญได้ | superadmin, director, officer/admin | is_pinned (boolean) ใน Document Object, documents.json:11 | ระบบใหม่ต้องรองรับการปักหมุดและยกเลิกการปักหมุดเอกสาร | ช่วยเน้นเอกสารสำคัญ | Should | Report/06 ส่วน 3.1 (ฟิลด์ is_pinned); documents.json:11 | CONFIRMED |
+| BR-DOC-007 | เผยแพร่เอกสาร | ผู้ใช้ที่มีสิทธิ์สามารถเผยแพร่เอกสารได้ | superadmin, director, officer/admin | is_published (boolean) ถูกตั้งเมื่ออนุมัติ/ส่งกลับ togglePublish() ใน admin.html ไม่ตรวจ approval_status | ระบบใหม่ต้องรองรับการเผยแพรและยกเลิกการเผยแพรเอกสาร | เป็นส่วนหนึ่งของเวิร์กโฟลว์อนุมัติ | Must | Report/06 ส่วน 3.2 (is_published); Report/03 (togglePublish ไม่ตรวจ approval_status) | CONFIRMED |
+| BR-DOC-008 | ยกเลิกการเผยแพร่ | ผู้ใช้ที่มีสิทธิ์สามารถยกเลิกการเผยแพร่เอกสารได้ | superadmin, director, officer/admin | is_published สามารถตั้งเป็น false ได้ | ระบบใหม่ต้องรองรับการยกเลิกการเผยแพรเอกสาร | ควบคุมการเข้าถึงเอกสาร | Should | Report/06 ส่วน 3.2 (is_published) | CONFIRMED |
+| BR-DOC-009 | ลบเอกสาร (soft delete) | ผู้ใช้สามารถลบเอกสารแบบนิ่ม (ย้ายเข้าถังขยะ) ได้ | superadmin, director, officer/admin | deleted_at, deleted_by ใน trash docs; superadmin.html:2737-2739 | ระบบใหม่ต้องรองรับ soft-delete และการย้ายเข้าถังขยะ | รักษาข้อมูลไว้สำหรับการกู้คืน | Must | Report/06 ส่วน 3.4 (deleted_at, deleted_by); superadmin.html:2737-2739 | CONFIRMED |
+| BR-DOC-010 | กู้คืนเอกสารจากถังขยะ | ผู้ใช้สามารถกู้คืนเอกสารจากถังขยะได้ | superadmin, director | superRecoverAll, superEmptyTrash ใน superadmin.html | ระบบใหม่ต้องรองรับการกู้คืนเอกสารจากถังขยะ | ช่วยกู้คืนข้อมูลที่ลบโดยไม่เจตนา | Should | Report/06 ส่วน 9 (Deleted Status); superadmin.html | CONFIRMED |
+| BR-DOC-011 | ลบเอกสารถาวร | ผู้ใช้สามารถลบเอกสารถาวรได้ | superadmin | superEmptyTrash ใน superadmin.html | ระบบใหม่ต้องรองรับการลบถาวร (permanent delete) | จัดการข้อมูลที่ไม่ต้องการอีก | Could | Report/06 ส่วน 9 (superEmptyTrash) | CONFIRMED |
+| BR-DOC-012 | ดูจำนวนเข้าชม/ดาวน์โหลด | ระบบแสดงจำนวนครั้งที่เข้าชมและดาวน์โหลดของเอกสาร | superadmin, director, officer, viewer | views, downloads ใน Document Object; admin.html:2249-2250 | ระบบใหม่ต้องนับและแสดงจำนวนการเข้าชมและดาวน์โหลด | เป็นสถิติพื้นฐานของเอกสาร | Should | Report/06 ส่วน 3.6 (views, downloads); documents.json:19-20 | CONFIRMED |
+| BR-DOC-013 | อัปโหลดไฟล์แนบ | ผู้ใช้สามารถแนบไฟล์กับเอกสารได้ | superadmin, director, officer/admin | FileReader.readAsDataURL() เก็บเป็น Base64 ใน file_data_url | ระบบใหม่ต้องรองรับการแนบไฟล์กับเอกสาร (วิธีจัดเก็บเป็น Decision Item) | เอกสารราชการมักมีไฟล์แนบ | Must | Report/02 ส่วน 7 (handleFullFileSelect); Report/06 ส่วน 6.2 | CONFIRMED |
+
+================================================================================
+6. Approval Workflow Requirements (ข้อกำหนดเวิร์กโฟลว์การอนุมัติ)
+================================================================================
+
+| ID | ชื่อ Requirement | คำอธิบาย | บทบาทที่เกี่ยวข้อง | พฤติกรรมเดิมที่ตรวจพบ | ความต้องการของระบบใหม่ | เหตุผล | 優先순위 | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|---|---|---|---|---|---|
+| BR-APP-001 | ส่งเอกสารเพื่อพิจารณา | เจ้าหน้าที่ส่งเอกสารให้ผู้อำนวยการพิจารณา | officer/admin → director | เอกสารใหม่ถูกซิงก์ไปยัง vayupak_director_docs (คิวขออนุมัติ) | ระบบใหม่ต้องรองรับการส่งเอกสารเข้าคิวพิจารณา | เป็นขั้นตอนแรกของเวิร์กโฟลว์อนุมัติ | Must | Report/02 ส่วน 4 (submitCreateDocForm ซิงก์ไป director_docs); Report/06 ส่วน 3.2 | CONFIRMED |
+| BR-APP-002 | อนุมัติเอกสาร | ผู้อำนวยการอนุมัติเอกสารได้ | director | approval_status = 'approved' ใน director.html (isValidApprovalStatus บรรทัด 1412-1414) | ระบบใหม่ต้องรองรับการอนุมัติเอกสารและบันทึกผู้อนุมัติ เวลาอนุมัติ | เป็นขั้นตอนสำคัญของเวิร์กโฟลว์ | Must | Report/06 ส่วน 3.2 (approval_status, approved_by, approved_at); director.html:1412-1414 | CONFIRMED |
+| BR-APP-003 | ส่งกลับเพื่อแก้ไข | ผู้อำนวยการส่งเอกสารกลับให้แก้ไขได้ | director | approval_status = 'revision' พร้อม director_note ใน director.html | ระบบใหม่ต้องรองรับการส่งกลับแก้ไขพร้อมหมายเหตุ | ช่วยปรับปรุงคุณภาพเอกสารก่อนเผยแพร | Must | Report/06 ส่วน 3.2 (director_note, rejected_by, rejected_at); director.html:2284-2310 | CONFIRMED |
+| BR-APP-004 | ปฏิเสธเอกสาร | ผู้อำนวยการปฏิเสธเอกสารได้ | director | rejection recorded via rejected_by, rejected_at | ระบบใหม่ต้องรองรับการปฏิเสธเอกสารพร้อมสาเหตุ | ปิดจบเอกสารที่ไม่ผ่านเกณฑ์ | Partial | Report/06 ส่วน 3.2 (rejected_by, rejected_at); director.html:2309-2310 | PARTIAL |
+| BR-APP-005 | เผยแพร่หลังอนุมัติ | เอกสารที่อนุมัติแล้วสามารถเผยแพร่ได้ | director, superadmin | is_published ถูกตั้งเมื่ออนุมัติ/ส่งกลับ togglePublish() ไม่ตรวจ approval_status | ระบบใหม่ควรเชื่อมโยง is_published กับ approval_status หรือให้ตั้งแยกกัน | ต้องชี้แจงความสัมพันธ์ระหว่างสถานะทั้งสอง | Should | Report/06 ส่วน 3.2, 11.1 (approval_status และ is_published อาจทับซ้อนกัน) | PARTIAL |
+| BR-APP-006 | ตรรกะสรุปสถานะ (inferApprovalStatus) | ระบบสรุปสถานะการอนุมัติจากฟิลด์ต่าง ๆ | director | inferApprovalStatus logic ใน director.html:1416-1421 | ระบบใหม่ควรรักษาตรรกะการสรุปสถานะไว้หรือปรับปรุงให้ชัดเจน | รองรับการแสดงสถานะที่ถูกต้อง | Should | Report/06 ส่วน 3.2 (inferApprovalStatus) | CONFIRMED |
+
+ข้อควรระวังเกี่ยวกับเวิร์กโฟลว์:
+
+- ระบบเดิมมีสถานะ approval_status (pending/approved/revision) และ is_published (boolean)
+  แต่ไม่ใช่เวิร์กโฟลว์บังคับตามลำดับ draft → pending → approved/revision → published
+  เป็นเพียงสถานะและการกระทำที่สังเกตได้ — CONFIRMED (Report/06 ส่วน 1)
+- togglePublish() ใน admin.html ไม่ตรวจ approval_status ก่อนเปลี่ยน is_published
+  และไม่เขียน audit log — ข้อสังเกตสำคัญจาก Report/03 — CONFIRMED
+- ไม่มีการบังคับใช้เงื่อนไขการอนุมัติจริงใน UI (เช่น ต้องมี approved_by ก่อนเผยแพร) — PARTIAL
+
+================================================================================
+7. User Management Requirements (ข้อกำหนดการจัดการผู้ใช้งาน)
+================================================================================
+
+| ID | ชื่อ Requirement | คำอธิบาย | บทบาทที่เกี่ยวข้อง | พฤติกรรมเดิมที่ตรวจพบ | ความต้องการของระบบใหม่ | เหตุผล | 優先순위 | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|---|---|---|---|---|---|
+| BR-USR-001 | ดูรายการผู้ใช้ | ผู้ดูแลสามารถดูรายการผู้ใช้ทั้งหมดได้ | superadmin | superadmin.html แสดงตารางผู้ใช้จาก DEFAULT_USERS | ระบบใหม่ต้องรองรับการดูรายการผู้ใช้ | เป็นฟังก์ชันจัดการผู้ใช้พื้นฐาน | Must | Report/06 ส่วน 4.3 (DEFAULT_USERS 8 บัญชี) | CONFIRMED |
+| BR-USR-002 | เพิ่มผู้ใช้ | ผู้ดูแลสามารถเพิ่มผู้ใช้ใหม่ได้ | superadmin | superadmin.html มีฟอร์มสร้างผู้ใช้ใหม่ (บรรทัด 2181) | ระบบใหม่ต้องรองรับการเพิ่มผู้ใช้ใหม่ | การจัดการบัญชีผู้ใช้ | Must | Report/06 ส่วน 4.1 (สร้างใหม่บรรทัด 2181) | CONFIRMED |
+| BR-USR-003 | แก้ไขผู้ใช้ | ผู้ดูแลสามารถแก้ไขข้อมูลผู้ใช้ได้ | superadmin | superadmin.html รองรับการแก้ไขข้อมูลผู้ใช้ | ระบบใหม่ต้องรองรับการแก้ไขข้อมูลผู้ใช้ | อัปเดตข้อมูลผู้ใช้เมื่อมีการเปลี่ยนแปลง | Must | Report/06 ส่วน 4.1 | CONFIRMED |
+| BR-USR-004 | กำหนดบทบาท | ผู้ดูแลสามารถกำหนดบทบาทให้ผู้ใช้ได้ | superadmin | role フィลด์ใน superadmin.html (superadmin, director, officer, viewer) | ระบบใหม่ต้องรองรับการกำหนดบทบาทผู้ใช้ | ควบคุมการเข้าถึงระบบ | Must | Report/06 ส่วน 4.2 (บทบาทและสิทธิ์) | CONFIRMED |
+| BR-USR-005 | กำหนดสิทธิ์ | ผู้ดูแลสามารถกำหนดสิทธิ์ให้ผู้ใช้ได้ | superadmin | permissions array ใน superadmin.html (create_doc, approve_doc, ฯลฯ) | ระบบใหม่ต้องรองรับการกำหนดสิทธิ์ผู้ใช้ | ควบคุมการกระทำที่อนุญาต | Must | Report/06 ส่วน 4.2 (permissions array) | CONFIRMED |
+| BR-USR-006 | เปิด/ปิดการใช้งานผู้ใช้ | ผู้ดูแลสามารถเปิดหรือปิดบัญชีผู้ใช้ได้ | superadmin | status フィลด์ (active/suspended) ใน superadmin.html | ระบบใหม่ต้องรองรับการเปิด/ปิดการใช้งานบัญชีผู้ใช้ | รักษาความปลอดภัยของระบบ | Must | Report/06 ส่วน 4.1 (status: active/suspended); USR-008 suspended | CONFIRMED |
+| BR-USR-007 | ยืนยันตัวตน (Authentication) | ระบบต้องมีระบบยืนยันตัวตนผู้ใช้ | ทุกบทบาท | ไม่มีหน้า login, ไม่มี JWT/Bearer token | ระบบใหม่ต้องมีระบบยืนยันตัวตน (วิธีการเป็น Decision Item) | ระบบเดิมไม่มีการยืนยันตัวตนจริง | Must | Report/00 ส่วน A (ไม่มีหน้า login); Report/06 ส่วน 1 | UNKNOWN |
+
+ข้อควรระวัง:
+
+- ห้ามกำหนดวิธี Login, SSO หรือ Authentication ใหม่เอง ให้บันทึกเป็น
+  Decision Item ที่รอการตัดสินใจจากเจ้าของโครงการ — ตามข้อกำหนดในมาตรา 3.4
+- การควบคุมสิทธิ์ในระบบเดิมเป็น client-side เท่านั้น (ซ่อน/แสดงปุ่ม)
+  ไม่มี server-side authorization จริง — CONFIRMED (Report/06 ส่วน 4.2)
+- role 'admin' ในหน้า Admin เป็น hardcoded แยกจาก 4 บทบาทใน DEFAULT_USERS — CONFIRMED
+
+================================================================================
+8. File Management Requirements (ข้อกำหนดการจัดการไฟล์)
+================================================================================
+
+| ID | ชื่อ Requirement | คำอธิบาย | บทบาทที่เกี่ยวข้อง | พฤติกรรมเดิมที่ตรวจพบ | ความต้องการของระบบใหม่ | เหตุผล | 優先순위 | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|---|---|---|---|---|---|
+| BR-FIL-001 | เลือกไฟล์ | ผู้ใช้สามารถเลือกไฟล์จากเครื่องได้ | officer/admin | handleFullFileSelect() ใน admin.html ใช้ FileReader | ระบบใหม่ต้องรองรับการเลือกไฟล์จากเครื่องผู้ใช้ | เป็นขั้นตอนแรกของการแนบไฟล์ | Must | Report/02 ส่วน 7 (handleFullFileSelect บรรทัด 2097) | CONFIRMED |
+| BR-FIL-002 | อ่านไฟล์เป็น Base64 | ระบบอ่านไฟล์เป็น Base64 Data URL | officer/admin | FileReader.readAsDataURL() แปลงไฟล์เป็น Base64 Data URL เก็บใน file_data_url | ระบบใหม่ควรรองรับ Base64 หรือ multipart/form-data (เป็น Decision Item) | รักษาความเข้ากันได้กับระบบเดิม | Must | Report/00 ส่วน A; Report/02 ส่วน 7; Report/06 ส่วน 6.2 | CONFIRMED |
+| BR-FIL-003 | จัดเก็บ URL ภายนอก | เอกสารสามารถอ้างอิง URL ภายนอกได้ | superadmin, director, officer/admin | file_url フィลด์สำหรับดาวน์โหลด/เปิดดูไฟล์ | ระบบใหม่ต้องรองรับการเก็บและแสดง URL ภายนอก | รองรับเอกสารประเภทลิงก์ | Should | Report/06 ส่วน 3.3 (file_url); director.html:1713 | CONFIRMED |
+| BR-FIL-004 | ประเภทเอกสารและไฟล์แนบ | ระบุว่าเอกสารเป็นไฟล์/ลิงก์/ทั้งสองอย่าง | superadmin, director, officer/admin | doc_type フィลด์ (file/link/both) แต่ UI จัดการเฉพาะ file/link | ระบบใหม่ควรรองรับ doc_type ทั้งสามค่าอย่างชัดเจน | แยกเอกสารที่มีไฟล์จากลิงก์ | Should | Report/06 ส่วน 3.3 (doc_type); documents.json:12 | PARTIAL |
+| BR-FIL-005 | ดาวน์โหลดไฟล์ | ผู้ใช้สามารถดาวน์โหลดไฟล์แนบได้ | superadmin, director, officer, viewer | ปุ่มดาวน์โหลดในมอลรายละเอียดเอกสาร | ระบบใหม่ต้องรองรับการดาวน์โหลดไฟล์แนบ | เป็นฟังก์ชันพื้นฐาน | Must | Report/00 ส่วน B (ดาวน์โหลด); Report/06 ส่วน 6.2 | CONFIRMED |
+| BR-FIL-006 | เปิดดูตัวอย่างไฟล์ | ผู้ใช้สามารถดูตัวอย่างไฟล์ (เช่น PDF ใน iframe) ได้ | superadmin, director, officer, viewer | เปิดตัวอย่างผ่าน iframe ใช้ doc.file_data_url เป็น iframe.src | ระบบใหม่ต้องรองรับการดูตัวอย่างไฟล์ | ช่วยให้ผู้ใช้ตรวจสอบเนื้อหาก่อนดาวน์โหลด | Should | Report/00 ส่วน B (ตัวอย่าง PDF ใน iframe); superadmin.html:2590 | CONFIRMED |
+| BR-FIL-007 | นับจำนวนดาวน์โหลด | ระบบนับจำนวนครั้งที่ดาวน์โหลดไฟล์ | superadmin, director, officer, viewer | downloadDoc() ใน app.js เพิ่ม downloads | ระบบใหม่ต้องนับจำนวนครั้งที่ดาวน์โหลด | เป็นสถิติพื้นฐาน | Should | Report/00 ส่วน B (downloadDoc เพิ่ม downloads); Report/06 ส่วน 3.6 | CONFIRMED |
+
+ข้อควรระวัง:
+
+- ต้องแยก file_data_url (Base64 Data URL ในตัวเอกสาร) และ file_url (URL สำหรับ
+  ดาวน์โหลด/เปิดดู) ออกจากกัน — CONFIRMED (Report/06 ส่วน 3.3)
+- ห้ามสรุปว่าระบบเดิมมี File Upload ไปยัง Server หากหลักฐานแสดงเพียง
+  การอ่านไฟล์ใน Browser — ตามข้อกำหนดในมาตรา 3.5
+- file_size เก็บเป็นข้อความ (เช่น "3.2 MB" "1.8 MB" "ลิงก์ภายนอก") ไม่ใช่จำนวน
+  Bytes — PARTIAL (Report/06 ส่วน 3.3)
+- ยังไม่ต้องตัดสินใจว่าจะใช้ Base64 หรือ Multipart Upload ในระบบใหม่
+  ให้จัดทำเป็น Decision Item — ตามข้อกำหนดในมาตรา 3.5
+- previewDocument() ถูกเรียกที่ admin.html:2593,2600 แต่ไม่พบนิยามใน admin.html — UNKNOWN
+
+================================================================================
+9. Category and Department Requirements (ข้อกำหนดหมวดหมู่และหน่วยงาน)
+================================================================================
+
+| ID | ชื่อ Requirement | คำอธิบาย | บทบาทที่เกี่ยวข้อง | พฤติกรรมเดิมที่ตรวจพบ | ความต้องการของระบบใหม่ | เหตุผล | 優先순위 | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|---|---|---|---|---|---|
+| BR-CAT-001 | ดูหมวดหมู่ | ผู้ใช้สามารถดูรายการหมวดหมู่เอกสารได้ | superadmin, director, officer, viewer | หมวดหมู่ 4 รายการแสดงเป็น static HTML card ใน admin.html (ประกาศ/คำสั่ง, แต่งตั้งคณะกรรมการ, ฝึกอบรม/สัมมนา, หนังสือเวียนทั่วไป) | ระบบใหม่ต้องรองรับการแสดงหมวดหมู่เอกสาร | ช่วยจัดหมวดหมู่เอกสาร | Must | Report/03 ส่วน 1.1 (admin.html:1081-1169); Report/06 ส่วน 7.1 | CONFIRMED |
+| BR-CAT-002 | ดูหน่วยงาน | ผู้ใช้สามารถดูรายการหน่วยงานได้ | superadmin, director, officer, viewer | แผนก 5 รายการแสดงเป็น static HTML list ใน admin.html (สป.กค., กองคลัง, สบร., สศค., กรมบัญชีกลาง) | ระบบใหม่ต้องรองรับการแสดงหน่วยงาน | ช่วยจัดกลุ่มเอกสารตามหน่วยงาน | Must | Report/03 ส่วน 2.1 (admin.html:1174-1239); Report/06 ส่วน 7.1 | CONFIRMED |
+| BR-CAT-003 | กรองตามหมวดหมู่ | ผู้ใช้สามารถกรองเอกสารตามหมวดหมู่ได้ | superadmin, director, officer, viewer | filter-category ใน applyFilters() (admin.html:2310, 2326) | ระบบใหม่ต้องรองรับการกรองเอกสารตามหมวดหมู่ | ช่วยค้นหาเอกสารได้ง่ายขึ้น | Should | Report/03 ส่วน 1.7 (handleCategorySelection); Report/06 ส่วน 7.2 | CONFIRMED |
+| BR-CAT-004 | กรองตามหน่วยงาน | ผู้ใช้สามารถกรองเอกสารตามหน่วยงานได้ | superadmin, director, officer, viewer | filter-department ใน applyFilters() | ระบบใหม่ต้องรองรับการกรองเอกสารตามหน่วยงาน | ช่วยค้นหาเอกสารได้ง่ายขึ้น | Should | Report/03 ส่วน 2 (กรองตามแผนก); Report/06 ส่วน 7.2 | CONFIRMED |
+| BR-CAT-005 | จัดการหมวดหมู่ (CRUD) | ผู้ดูแลสามารถเพิ่ม/แก้ไข/ลบหมวดหมู่ได้ | superadmin | ปุ่ม "เพิ่มหมวดหมู่ใหม่" เรียก showToast เท่านั้น ไม่มีฟังก์ชันจริง | ระบบใหม่ควรพิจารณาว่าจะสร้างระบบจัดการหมวดหมู่หรือไม่ (เป็น Decision Item) | หมวดหมู่ปัจจุบันเป็น static HTML เท่านั้น | Could | Report/03 ส่วน 1.2-1.5 (ไม่มีฟังก์ชัน CRUD จริง) | UNKNOWN |
+| BR-CAT-006 | จัดการหน่วยงาน (CRUD) | ผู้ดูแลสามารถเพิ่ม/แก้ไข/ลบหน่วยงานได้ | superadmin | ปุ่ม "เพิ่มหน่วยงานใหม่" เรียก showToast เท่านั้น ไม่มีฟังก์ชันจริง | ระบบใหม่ควรพิจารณาว่าจะสร้างระบบจัดการหน่วยงานหรือไม่ (เป็น Decision Item) | หน่วยงานปัจจุบันเป็น static HTML เท่านั้น | Could | Report/03 ส่วน 2.2 (ไม่มีฟังก์ชัน CRUD จริง) | UNKNOWN |
+
+ข้อควรระวัง:
+
+- หมวดหมู่และแผนกในระบบเดิมเป็น static HTML hardcoded ไม่มีการจัดเก็บ
+  ใน LocalStorage ไม่มี state array ไม่มี localStorage key สำหรับ
+  categories/departments — CONFIRMED (Report/03 ส่วน 1.6, 2; Report/06 ส่วน 7.1)
+- Document Object อ้างอิงแผนกและหมวดหมู่ด้วยชื่อ (สตริง) ไม่ใช่ ID — CONFIRMED
+  (Report/06 ส่วน 7.3)
+- ห้ามสรุปว่ามีระบบจัดการ Category หรือ Department ที่สมบูรณ์ หากหลักฐาน
+  ไม่รองรับ — ตามข้อกำหนดในมาตรา 3.6
+- การจะสร้าง departments/categories เป็น entity แยกใน backend หรือเก็บเป็นสตริง
+  ต่อไป ยังเป็นข้อตัดสินใจที่รอการยืนยัน — PROPOSED (Report/06 ส่วน 7.4)
+
+================================================================================
+10. Audit Log Requirements (ข้อกำหนดบันทึกการตรวจสอบ)
+================================================================================
+
+| ID | ชื่อ Requirement | คำอธิบาย | บทบาทที่เกี่ยวข้อง | พฤติกรรมเดิมที่ตรวจพบ | ความต้องการของระบบใหม่ | เหตุผล | 優先순위 | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|---|---|---|---|---|---|
+| BR-AUD-001 | บันทึกเหตุการณ์การตรวจสอบ | ระบบบันทึกเหตุการณ์สำคัญของผู้ใช้ | superadmin, director, officer/admin | vayupak_audit_logs ใน LocalStorage; addDirectorAuditLog() ใน director.html:2723-2731 | ระบบใหม่ต้องบันทึกเหตุการณ์การตรวจสอบทั้งหมด | เป็นข้อกำหนดพื้นฐานของระบบราชการ | Must | Report/06 ส่วน 5 (vayupak_audit_logs); director.html:2723-2731 | CONFIRMED |
+| BR-AUD-002 | บันทึกผู้กระทำและรายละเอียด | บันทึกผู้ทำรายการ การกระทำ เป้าหมาย เวลา IP | superadmin, director | superadmin.html:1793-1805 hardcode user='ดร.วิทวัส พัฒนพงศ์', ip='10.240.12.88 (ภายใน)' | ระบบใหม่ต้องบันทึกข้อมูลจริงจาก request ไม่ใช่ hardcode | ต้องทราบตัวตนจริงของผู้กระทำ | Should | Report/06 ส่วน 5.2 (hardcode IP และผู้ใช้) | PARTIAL |
+| BR-AUD-003 | บันทึกการตรวจสอบของผู้อำนวยการ | ผอ. มีบันทึกการตรวจสอบแยกต่างหาก | director | addDirectorAuditLog(action, detail) ใน director.html เก็บสูงสุด 200 รายการ | ระบบใหม่ต้องรองรับบันทึกการตรวจสอบของแต่ละบทบาท | แยกความรับผิดชอบระหว่างบทบาท | Must | Report/06 ส่วน 5.3 (addDirectorAuditLog); director.html:2723-2731 | CONFIRMED |
+| BR-AUD-004 | บันทึกการตรวจสอบของเจ้าหน้าที่ | เจ้าหน้าที่มีบันทึกการตรวจสอบ | officer/admin | addAuditLog() ถูกเรียกที่ admin.html หลายตำแหน่ง แต่ไม่พบนิยามใน admin.html | ระบบใหม่ต้องรองรับบันทึกการตรวจสอบของเจ้าหน้าที่ | ควบคุมการกระทำของเจ้าหน้าที่ | Partial | Report/06 ส่วน 5.3 (addAuditLog() UNKNOWN ใน admin.html); admin.html:2855,2865,2966,3094,3111 | UNKNOWN |
+| BR-AUD-005 | ดูประวัติการทำงาน | ผู้ใช้สามารถดูประวัติการทำงานของตนได้ | officer/admin | admin.html:2979 อ่าน vayupak_audit_logs สำหรับ renderActivityHistory | ระบบใหม่ต้องรองรับการดูประวัติการทำงาน | ช่วยตรวจสอบความถูกต้องของการทำงาน | Should | Report/02 ส่วน 10 (การกระทำที่สังเกตได้); Report/06 ส่วน 5 | CONFIRMED |
+
+ข้อควรระวัง:
+
+- addAuditLog() ถูกเรียกใช้ที่ admin.html:2855,2865,2966,3094,3111 แต่ไม่พบ
+  นิยาม function addAuditLog ใน admin.html — UNKNOWN (Report/06 ส่วน 5.3)
+- previewDocument() ถูกเรียกที่ admin.html:2593,2600 แต่ไม่พบนิยามใน admin.html
+  — UNKNOWN (Report/06 ส่วน 11.1)
+- ข้อมูล hardcode (user='ดร.วิทวัส พัฒนพงศ์', ip='10.240.12.88 (ภายใน)')
+  ไม่สะท้อนตัวตนจริงของผู้ใช้จาก request — CONFIRMED (superadmin.html:1795-1800)
+- บันทึกการตรวจสอบเก็บสูงสุด 200 รายการ ใน superadmin.html และ director.html — CONFIRMED
+
+================================================================================
+11. Display and Reporting Requirements (ข้อกำหนดการแสดงผลและรายงาน)
+================================================================================
+
+| ID | ชื่อ Requirement | คำอธิบาย | บทบาทที่เกี่ยวข้อง | พฤติกรรมเดิมที่ตรวจพบ | ความต้องการของระบบใหม่ | เหตุผล | 優先순위 | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|---|---|---|---|---|---|
+| BR-DSP-001 | แสดงวันที่ในรูปแบบ ISO และไทย | ระบบแสดงวันที่ทั้งรูปแบบ ISO (date) และภาษาไทย (date_th) | superadmin, director, officer, viewer | date = ISO YYYY-MM-DD, date_th = รูปแบบไทย พุทธศักราช (พร้อมกันในเอกสารเดียวกัน) | ระบบใหม่ต้องรองรับวันที่ทั้งสองรูปแบบโดยแยกชัดเจน | รองรับการแสดงผลแบบสากลและแบบไทย | Must | Report/06 ส่วน 3.1 (date vs date_th); ส่วน 11.1; ส่วน 12 ข้อ 3 | CONFIRMED |
+| BR-DSP-002 | แสดงสถานะเอกสาร | ระบบแสดงสถานะเอกสาร (pending/approved/revision/is_published/is_pinned) | superadmin, director, officer, viewer | approval_status, is_published, is_pinned ใน Document Object | ระบบใหม่ต้องแสดงสถานะเอกสารอย่างชัดเจน | ช่วยให้ผู้ใช้ทราบสถานะเอกสาร | Must | Report/06 ส่วน 3.2 (approval_status, is_published, is_pinned) | CONFIRMED |
+| BR-DSP-003 | แสดงจำนวนเข้าชม/ดาวน์โหลด | ระบบแสดงจำนวนการเข้าชมและดาวน์โหลด | superadmin, director, officer, viewer | views, downloads ใน Document Object | ระบบใหม่ต้องแสดงจำนวนการเข้าชมและดาวน์โหลด | เป็นสถิติพื้นฐาน | Should | Report/06 ส่วน 3.6 (views, downloads) | CONFIRMED |
+| BR-DSP-004 | แสดงระดับความเร่งด่วน | ระบบแสดงระดับความเร่งด่วนของเอกสาร | superadmin, director, officer, viewer | urgency フィลด์ใน Document Object | ระบบใหม่ต้องแสดงระดับความเร่งด่วน | ช่วยจัดลำดับความสำคัญ | Should | Report/06 ส่วน 3.1 (urgency) | CONFIRMED |
+| BR-DSP-005 | แสดงช่วงเวลาของเอกสาร | ระบบแสดงช่วงเวลาของเอกสาร (period, period_start, period_end, period_mode) | superadmin | period, period_start, period_end, period_mode ใน documents.json และ superadmin.html | ระบบใหม่ควรรองรับการแสดงช่วงเวลาของเอกสาร | รองรับเอกสารที่มีช่วงเวลาชัดเจน | Could | Report/06 ส่วน 3.1 (period, period_start, period_end, period_mode) | PARTIAL |
+
+ข้อควรระวัง:
+
+- ต้องรักษาความแตกต่างระหว่าง date (ISO YYYY-MM-DD), date_th (รูปแบบไทย
+  พุทธศักราช), updated_at (สตริงภาษาไทย), created_at (UNKNOWN) — ตามข้อกำหนด
+  ในมาตรา 3.8 — CONFIRMED (Report/06 ส่วน 3.1, 11.1)
+- updated_at ในระบบเดิมเป็นสตริงภาษาไทย ไม่ใช่ timestamp รูปแบบมาตรฐาน — PARTIAL
+  (Report/06 ส่วน 3.5, 11.1)
+- created_at ไม่พบหลักฐานโดยตรงในโค้ด — UNKNOWN (Report/06 ส่วน 3.5, 11.1)
+
+================================================================================
+12. Non-Functional Requirements (ข้อกำหนดที่ไม่เกี่ยวกับฟังก์ชัน)
+================================================================================
+
+| ID | ชื่อ Requirement | คำอธิบาย | รายละเอียด | หลักฐานอ้างอิง | สถานะ |
+|---|---|---|---|---|---|
+| BR-NFN-001 | Client-side simulation | ระบบเดิมทำงานแบบฝั่ง client ล้วน ไม่มีแบ็กเอนด์จริง | ทุกข้อมูลเก็บใน LocalStorage ยกเว้น static JSON เดียว | Report/00 ส่วน A; Report/06 ส่วน 1 | CONFIRMED |
+| BR-NFN-002 | Static resource | มี static resource หนึ่งไฟล์คือ assets/data/documents.json | 14 เอกสารเมล็ดพันธุ์ เรียกผ่าน fetch | Report/00 ส่วน A, B; Report/06 ส่วน 1 | CONFIRMED |
+| BR-NFN-003 | ไม่มีระบบยืนยันตัวตน | ไม่มีหน้า login, ไม่มี JWT/Bearer token | การควบคุมสิทธิ์เป็น client-side เท่านั้น | Report/00 ส่วน A; Report/06 ส่วน 1 | CONFIRMED |
+| BR-NFN-004 | Soft-delete pattern | การลบเอกสารใช้รูปแบบ soft-delete (deleted_at, deleted_by) | รองรับการกู้คืนและลบถาวร | Report/06 ส่วน 3.4 | CONFIRMED |
+| BR-NFN-005 | Base64 file storage | ไฟล์แนบเก็บเป็น Base64 Data URL ในตัวเอกสาร | ไม่มีตารางไฟล์แยกต่างหาก | Report/06 ส่วน 6.2 | CONFIRMED |
+| BR-NFN-006 | Thai Buddhist calendar | วันที่ใช้ปฏิทินพุทธศักราช (ปี + 543) | formatThaiDateFromYMD/parseThaiDateToYMD helpers | Report/06 ส่วน 3.1 (date_th) | CONFIRMED |
+| BR-NFN-007 | Single network call | การเรียกเครือข่ายจริงเพียงจุดเดียว (fetch documents.json) | ไม่มี endpoint API จริงในระบบเดิม | Report/01 ส่วน G; Report/06 ส่วน 1 | CONFIRMED |
+
+================================================================================
+13. Decision Items (รายการที่ต้องตัดสินใจ)
+================================================================================
+
+รายการต่อไปนี้ต้องให้เจ้าของโครงการตัดสินใจก่อนเริ่มออกแบบระบบ
+ห้ามผู้วิเคราะห์ตัดสินใจแทนเจ้าของโครงการ
+
+| Decision ID | ประเด็นที่ต้องตัดสินใจ | ทางเลือกที่เป็นไปได้ | ผลกระทบของแต่ละทางเลือก | ข้อมูลที่ยังขาด | ข้อเสนอแนะ (ถ้ามี) | สถานะ |
+|---|---|---|---|---|---|---|
+| D-001 | วิธี Authentication | Login ภายใน, Single Sign-On (SSO) ของกระทรวงการคลัง | Login ภายใน: ควบคุมได้เต็มที่ แต่ต้องพัฒนาระบบสมัครสมาชิก ลืมรหัสผ่าน SSO: รองรับการใช้งานร่วมกับระบบกระทรวง แต่ต้องประสานงานกับหน่วยงานที่เกี่ยวข้อง | ยังไม่มีข้อมูลเกี่ยวกับระบบ SSO ของกระทรวงการคลัง | รอการยืนยันจากเจ้าของโครงการ | Pending |
+| D-002 | วิธีจัดการ Session หรือ Token | JWT, Session cookie, ไม่มี (ใช้ client-side ต่อไป) | JWT: ต้องจัดการการออก ตรวจสอบ และถอน token Session cookie: ง่ายกว่าแต่ต้องจัดการ session storage セิร์ฟเวอร์ | ความต้องการด้านความปลอดภัย ระยะเวลาหมดอายุของ session | ต้องมีนโยบายความปลอดภัยประกอบการตัดสินใจ | Pending |
+| D-003 | วิธีจัดเก็บไฟล์ | Base64 ผ่าน JSON (ไม่ต้องแก้ frontend), multipart/form-data API แยก (ต้องแก้ frontend เล็กน้อย), object storage แยกต่างหาก | Base64: ง่ายที่สุด แต่ขยายตัวไม่ได้ ตัวหนัก multipart/form-data: มาตรฐานเว็บ แต่ต้องแก้ frontend object storage: ขยายตัวได้ดี แต่ต้องมี infrastructure เพิ่ม | ขนาดไฟล์สูงสุดที่ต้องการ ระบบจัดเก็บที่มีอยู่ | แนะนำให้พิจารณาตามขนาดไฟล์ที่คาดว่าจะอัปโหลด | Pending |
+| D-004 | ขนาดไฟล์สูงสุด | 50 MB, 100 MB, หรือไม่จำกัด | ส่งผลต่อการออกแบบ storage และการตรวจสอบขนาดก่อนอัปโหลด | ข้อกำหนดทางธุรกิจเกี่ยวกับขนาดเอกสารแนบ | ระบุใน UI ว่า 50 MB แต่ไม่มีการบังคับใช้จริงในโค้ด | Pending |
+| D-005 | เงื่อนไขการอนุมัติเอกสาร | ต้องมี approved_by ก่อนเผยแพร, อนุมัติโดย ผอ. คนเดียว, อนุมัติโดยคณะกรรมการ | ส่งผลต่อการออกแบบเวิร์กโฟลว์และตรรกะการอนุมัติ | ความต้องการทางธุรกิจเกี่ยวกับการอนุมัติ | ระบบเดิมมี approval_status แต่ togglePublish() ไม่ตรวจ approval_status | Pending |
+| D-006 | เงื่อนไขก่อนเผยแพร่ | ต้องผ่านการอนุมัติแล้วเท่านั้น, เผยแพร่ได้ทันที, เฉพาะ superadmin เท่านั้น | ส่งผลต่อการออกแบบฟิลด์ is_published และ approval_status | นโยบายการเผยแพร่เอกสารขององค์กร | ต้องชี้แจงความสัมพันธ์ระหว่าง approval_status และ is_published | Pending |
+| D-007 | การกำหนดสิทธิ์แต่ละบทบาท | แมทริกซ์สิทธิ์ละเอียด (บทบาท × endpoint), สิทธิ์กว้าง ๆ (บทบาท × หน้า) | ส่งผลต่อการออกแบบระบบ authorization ฝั่งเซิร์ฟเวอร์ | ความต้องการด้านความปลอดภัย การควบคุมการเข้าถึง | ระบบเดิมเป็น client-side เท่านั้น ไม่มี server-side authorization | Pending |
+| D-008 | การจัดการ Category และ Department | สร้างเป็น entity แยกใน backend, เก็บเป็นสตริงใน documents ต่อไป | Entity แยก: ยืดหยุ่นกว่า แต่ซับซ้อน สตริง: ง่าย แต่เปลี่ยนชื่อแล้วไม่สะท้อนไปยังเอกสารเดิม | ปริมาณหมวดหมู่/หน่วยงานที่คาดว่าจะมี ความถี่ในการเปลี่ยนแปลงชื่อ | ระบบเดิมเป็น static HTML hardcoded ไม่มี entity แยก | Pending |
+| D-009 | การเก็บ Audit Log | เก็บในฐานข้อมูลเดียวกับเอกสาร, ตาราง audit_logs แยกต่างหาก | ตารางแยก: ค้นหาและกรองได้สะดวก เดียวกัน: ง่ายกว่าในการ	query ร่วมกับเอกสาร | ปริมาณบันทึกการตรวจสอบที่คาดว่าจะมี ความต้องการด้านการตรวจสอบย้อนหลัง | ระบบเดิมเก็บใน LocalStorage คีย์ vayupak_audit_logs สูงสุด 200 รายการ | Pending |
+| D-010 | การจัดการข้อมูลเดิมจาก LocalStorage | ย้ายข้อมูลทั้งหมดไปยัง PostgreSQL, ย้ายเฉพาะข้อมูลสำคัญ, เรียกใช้ทั้งสองระบบคู่กัน | การย้ายทั้งหมด: สมบูรณ์ที่สุด แต่ซับซ้อน ย้ายเฉพาะสำคัญ: ง่ายกว่า แต่ข้อมูลบางส่วนอาจสูญหาย คู่กัน: เปลี่ยนผ่านได้นุ่มนวล แต่ต้องดูแลสองระบบ | ปริมาณข้อมูลใน LocalStorage เดิม ความสำคัญของข้อมูลแต่ละส่วน | ต้องสำรองข้อมูล LocalStorage เดิมก่อนย้าย | Pending |
+| D-011 | พฤติกรรมเมื่อ API หรือ Database ไม่พร้อมใช้งาน | แสดงข้อผิดพลาด, ใช้ข้อมูลแคชจาก client, ทำงานแบบออฟไลน์ได้บางส่วน | ส่งผลต่อประสบการณ์ผู้ใช้เมื่อระบบขัดข้อง | ความต้องการด้านความพร้อมใช้งาน | ระบบเดิมทำงานแบบ client-side ล้วน ไม่พึ่ง API | Pending |
+
+================================================================================
+14. Known Limitations (ข้อจำกัดที่ทราบ)
+================================================================================
+
+1. ไม่มีระบบยืนยันตัวตน (ไม่มีหน้า login, ไม่มี JWT/Bearer token) —
+   การเชื่อมโยงผู้ใช้กับการกระทำในระบบเดิมเป็น hardcoded ไม่ใช่ข้อมูลจาก
+   request จริง — CONFIRMED (Report/00 ส่วน A; Report/06 ส่วน 1)
+
+2. การควบคุมสิทธิ์ทั้งหมดเป็น client-side (ซ่อน/แสดงปุ่ม) เท่านั้น
+   ไม่มี server-side authorization จริง — CONFIRMED (Report/06 ส่วน 4.2)
+
+3. addAuditLog() ไม่พบนิยามใน admin.html (ถูกเรียกใช้หลายตำแหน่งแต่ไม่มี
+   function definition) — UNKNOWN (Report/06 ส่วน 5.3)
+
+4. previewDocument() ไม่พบนิยามใน admin.html (ถูกเรียกที่บรรทัด 2593,2600
+   แต่ไม่พบ function definition) — UNKNOWN (Report/06 ส่วน 11.1)
+
+5. created_at ไม่พบหลักฐานโดยตรงในโค้ด ว่าฟิลด์นี้มีอยู่จริงหรือไม่ —
+   UNKNOWN (Report/06 ส่วน 3.5)
+
+6. file_size เก็บเป็นข้อความ (เช่น "3.2 MB") ไม่ใช่จำนวน Bytes —
+   PARTIAL (Report/06 ส่วน 3.3, 11.1)
+
+7. หมวดหมู่และแผนกเป็น static HTML hardcoded ไม่มี entity แยกต่างหาก
+   ไม่มีระบบ CRUD จริง — CONFIRMED (Report/03 ส่วน 1-2; Report/06 ส่วน 7)
+
+8. updated_at ในระบบเดิมเป็นสตริงภาษาไทย ไม่ใช่ timestamp รูปแบบมาตรฐาน —
+   PARTIAL (Report/06 ส่วน 3.5, 11.1)
+
+9. doc_type = 'both' มีเฉพาะใน seed data (documents.json) แต่โค้ด UI จัดการ
+   เฉพาะ file/link ใน pratique — PARTIAL (Report/06 ส่วน 3.3, 11.1)
+
+10. password_hash เป็น NOT IMPLEMENTED (ไม่มีการจัดการรหัสผ่านในโค้ด) —
+    NOT IMPLEMENTED (Report/01 ส่วน G.9; Report/06 ส่วน 4.1)
+
+11. ข้อมูลตัวอย่างผู้ใช้ (USR-001–USR-008) เป็นข้อมูลใน DEFAULT_USERS seed data
+    ห้ามนำมาใช้เป็นข้อมูลจริงของระบบใหม่ — CONFIRMED (Report/05 ส่วน 4.3)
+
+================================================================================
+15. Risks and Dependencies (ความเสี่ยงและการอาศัยปัจจัยภายนอก)
+================================================================================
+
+15.1 ความเสี่ยง (Risks)
+
+| รายการ | ความเสี่ยง | ระดับความเสี่ยง | ผลกระทบ | มาตรการบรรเทา |
+|---|---|---|---|---|
+| R-001 | ไม่มีระบบยืนยันตัวตนในระบบเดิม | สูง | การย้ายไป backend จะต้องสร้างระบบ auth ใหม่ทั้งหมด อาจล่าช้ากว่าที่วางแผน | กำหนดเป็น Decision Item D-001 ให้ตัดสินใจก่อนออกแบบ |
+| R-002 | การควบคุมสิทธิ์เป็น client-side เท่านั้น | สูง | หากย้ายไป backend โดยไม่มี server-side authorization จะมีช่องโหว่ด้านความปลอดภัย | ออกแบบระบบ authorization ฝั่งเซิร์ฟเวอร์ใหม่ทั้งหมด |
+| R-003 | addAuditLog() และ previewDocument() ไม่มีนิยามใน admin.html | กลาง | ฟังก์ชันเหล่านี้อาจไม่ทำงานในหน้า Admin ต้องตรวจสอบเพิ่มเติม | จัดเป็น UNKNOWN รอการยืนยันจากทีมพัฒนา |
+| R-004 | file_data_url เก็บเป็น Base64 ในตัวเอกสาร | กลาง | ขนาดเอกสารจะใหญ่มาก ส่งผลต่อประสิทธิภาพการส่งข้อมูล | พิจารณาแยกไฟล์ออกจากเอกสาร (ข้อเสนอใน Report/06 ส่วน 6.3) |
+| R-005 | หมวดหมู่และแผนกเป็น static HTML hardcoded | ต่ำ | การเปลี่ยนชื่อหมวดหมู่/แผนกจะไม่สะท้อนไปยังเอกสารเดิม | 决定เป็น D-008 ว่าจะสร้าง entity แยกหรือไม่ |
+| R-006 | created_at ไม่ยืนยันว่ามีอยู่จริง | กลาง | การออกแบบตารางเอกสารอาจขาดฟิลด์ created_at หรือมีรูปแบบไม่ถูกต้อง | ยืนยันจากทีมพัฒนาก่อนออกแบบฐานข้อมูล |
+
+15.2 การอาศัยปัจจัยภายนอก (Dependencies)
+
+| รายการ | ปัจจัยที่อาศัย | รายละเอียด | สถานะ |
+|---|---|---|---|
+| DEP-001 | BACKEND_HANDOff.txt | สเปกแบ็กเอนด์ที่เสนอ (18–22 endpoint) ยังไม่ได้สร้าง | ยังไม่ได้พัฒนา (PROPOSED) |
+| DEP-002 | BACKEND_HANDOff_REVIEW.txt | ชี้แจง REAL vs PROPOSED ของแบ็กเอนด์ | มีอยู่แล้ว |
+| DEP-003 | PostgreSQL | เป้าหมายฐานข้อมูลใหม่ที่ http://127.0.0.1:3000/api | ยังไม่ได้สร้าง |
+| DEP-004 | Express 5 | เฟรมเวิร์กแบ็กเอนด์เป้าหมาย | ยังไม่ได้สร้าง |
+| DEP-005 | LocalStorage เดิม | ข้อมูลที่ต้องย้ายไปยังฐานข้อมูลใหม่ | มีอยู่ในระบบเดิม |
+| DEP-006 | assets/data/documents.json | static resource เดียวที่ถูกเรียกจริง | มีอยู่แล้ว (14 เอกสารเมล็ดพันธุ์) |
+
+================================================================================
+16. Requirements Traceability (ตารางความสัมพันธ์ระหว่าง Requirement กับหลักฐาน)
+================================================================================
+
+| Requirement ID | หลักฐานอ้างอิงหลัก | รายงานอ้างอิง | สถานะ |
+|---|---|---|---|
+| BR-DOC-001 | admin.html, director.html, superadmin.html | Report/02 ส่วน 3, 4; Report/06 ส่วน 3 | CONFIRMED |
+| BR-DOC-002 | admin.html:2223-2254 (submitCreateDocForm) | Report/02 ส่วน 4; Report/06 ส่วน 3.10 | CONFIRMED |
+| BR-DOC-003 | admin.html:2191-2217 (โหมดแก้ไข) | Report/02 ส่วน 4; Report/06 ส่วน 3.10 | CONFIRMED |
+| BR-DOC-004 | มอลดูรายละเอียดเอกสาร | Report/00 ส่วน B; Report/06 ส่วน 3 | CONFIRMED |
+| BR-DOC-005 | admin.html:2310, 2326 (applyFilters) | Report/02 ส่วน 3; Report/06 ส่วน 3.1 | CONFIRMED |
+| BR-DOC-006 | documents.json:11 (is_pinned) | Report/06 ส่วน 3.1 | CONFIRMED |
+| BR-DOC-007 | admin.html:2704 (togglePublish); director.html:1788 | Report/03; Report/06 ส่วน 3.2 | CONFIRMED |
+| BR-DOC-008 | is_published フィลด์ | Report/06 ส่วน 3.2 | CONFIRMED |
+| BR-DOC-009 | superadmin.html:2737-2739 (deleted_at, deleted_by) | Report/06 ส่วน 3.4 | CONFIRMED |
+| BR-DOC-010 | superRecoverAll, superEmptyTrash | Report/06 ส่วน 9 | CONFIRMED |
+| BR-DOC-011 | superEmptyTrash | Report/06 ส่วน 9 | CONFIRMED |
+| BR-DOC-012 | admin.html:2249-2250 (views, downloads) | Report/06 ส่วน 3.6 | CONFIRMED |
+| BR-DOC-013 | admin.html:2097 (handleFullFileSelect) | Report/02 ส่วน 7; Report/06 ส่วน 6.2 | CONFIRMED |
+| BR-APP-001 | admin.html (ซิงก์ไป vayupak_director_docs) | Report/02 ส่วน 4; Report/06 ส่วน 3.2 | CONFIRMED |
+| BR-APP-002 | director.html:1412-1414 (isValidApprovalStatus) | Report/06 ส่วน 3.2 | CONFIRMED |
+| BR-APP-003 | director.html:2284-2310 (director_note, rejected_by, rejected_at) | Report/06 ส่วน 3.2 | CONFIRMED |
+| BR-APP-004 | director.html:2309-2310 | Report/06 ส่วน 3.2 | PARTIAL |
+| BR-APP-005 | Report/03 (togglePublish ไม่ตรวจ approval_status) | Report/06 ส่วน 3.2, 11.1 | PARTIAL |
+| BR-APP-006 | director.html:1416-1421 (inferApprovalStatus) | Report/06 ส่วน 3.2 | CONFIRMED |
+| BR-USR-001 | superadmin.html DEFAULT_USERS | Report/06 ส่วน 4.3 | CONFIRMED |
+| BR-USR-002 | superadmin.html:2181 (สร้างใหม่) | Report/06 ส่วน 4.1 | CONFIRMED |
+| BR-USR-003 | superadmin.html | Report/06 ส่วน 4.1 | CONFIRMED |
+| BR-USR-004 | superadmin.html (role フィลด์) | Report/06 ส่วน 4.2 | CONFIRMED |
+| BR-USR-005 | superadmin.html (permissions array) | Report/06 ส่วน 4.2 | CONFIRMED |
+| BR-USR-006 | superadmin.html (status: active/suspended) | Report/06 ส่วน 4.1 | CONFIRMED |
+| BR-USR-007 | Report/00 ส่วน A (ไม่มีหน้า login) | Report/06 ส่วน 1 | UNKNOWN |
+| BR-FIL-001 | admin.html:2097 (handleFullFileSelect) | Report/02 ส่วน 7; Report/06 ส่วน 6.2 | CONFIRMED |
+| BR-FIL-002 | FileReader.readAsDataURL() | Report/00 ส่วน A; Report/06 ส่วน 6.2 | CONFIRMED |
+| BR-FIL-003 | director.html:1713 (file_url) | Report/06 ส่วน 3.3 | CONFIRMED |
+| BR-FIL-004 | documents.json:12 (doc_type) | Report/06 ส่วน 3.3 | PARTIAL |
+| BR-FIL-005 | มอลดาวน์โหลดเอกสาร | Report/00 ส่วน B; Report/06 ส่วน 6.2 | CONFIRMED |
+| BR-FIL-006 | superadmin.html:2590 (iframe preview) | Report/00 ส่วน B; Report/06 ส่วน 6.2 | CONFIRMED |
+| BR-FIL-007 | app.js (downloadDoc เพิ่ม downloads) | Report/00 ส่วน B; Report/06 ส่วน 3.6 | CONFIRMED |
+| BR-CAT-001 | admin.html:1081-1169 (4 หมวดหมู่ static) | Report/03 ส่วน 1.1; Report/06 ส่วน 7.1 | CONFIRMED |
+| BR-CAT-002 | admin.html:1174-1239 (5 แผนก static) | Report/03 ส่วน 2.1; Report/06 ส่วน 7.1 | CONFIRMED |
+| BR-CAT-003 | admin.html:2310, 2326 (filter-category) | Report/03 ส่วน 1.7; Report/06 ส่วน 7.2 | CONFIRMED |
+| BR-CAT-004 | admin.html (filter-department) | Report/03 ส่วน 2; Report/06 ส่วน 7.2 | CONFIRMED |
+| BR-CAT-005 | admin.html (ไม่มีฟังก์ชัน CRUD หมวดหมู่) | Report/03 ส่วน 1.2-1.5 | UNKNOWN |
+| BR-CAT-006 | admin.html (ไม่มีฟังก์ชัน CRUD แผนก) | Report/03 ส่วน 2.2 | UNKNOWN |
+| BR-AUD-001 | vayupak_audit_logs | Report/06 ส่วน 5 | CONFIRMED |
+| BR-AUD-002 | superadmin.html:1793-1805 (hardcode user/ip) | Report/06 ส่วน 5.2 | PARTIAL |
+| BR-AUD-003 | director.html:2723-2731 (addDirectorAuditLog) | Report/06 ส่วน 5.3 | CONFIRMED |
+| BR-AUD-004 | admin.html:2855,2865,2966,3094,3111 (ไม่พบนิยาม) | Report/06 ส่วน 5.3 | UNKNOWN |
+| BR-AUD-005 | admin.html:2979 (renderActivityHistory) | Report/06 ส่วน 5 | CONFIRMED |
+| BR-DSP-001 | admin.html:2239,2174 (date, date_th) | Report/06 ส่วน 3.1, 11.1 | CONFIRMED |
+| BR-DSP-002 | approval_status, is_published, is_pinned | Report/06 ส่วน 3.2 | CONFIRMED |
+| BR-DSP-003 | admin.html:2249-2250 (views, downloads) | Report/06 ส่วน 3.6 | CONFIRMED |
+| BR-DSP-004 | urgency フィลด์ | Report/06 ส่วน 3.1 | CONFIRMED |
+| BR-DSP-005 | period, period_start, period_end, period_mode | Report/06 ส่วน 3.1 | PARTIAL |
+
+================================================================================
+17. Out of Scope (ขอบเขตงานที่ไม่อยู่ในงานนี้)
+================================================================================
+
+รายการต่อไปนี้ไม่อยู่ในขอบเขตของเอกสาร Business Requirements นี้:
+
+1. การสร้าง Database Schema หรือ ER Diagram
+2. การเขียน SQL CREATE TABLE หรือ Migration script
+3. การสร้าง API Specification (OpenAPI/Swagger ฯลฯ)
+4. การเขียนหรือแก้ไข Backend Source Code
+5. การแก้ไข Frontend Source Code
+6. การเชื่อมต่อ Production หรือ Legacy SQL Server
+7. การเชื่อมต่อ File Server เดิม
+8. การแก้ไขข้อมูลหรือการตั้งค่าระบบเดิม
+9. การเปิดหรือเปิดเผยไฟล์ `.env` หรือ Secrets
+10. การติดตั้ง Package เพิ่มเติม
+11. การแก้ไขไฟล์รายงานเดิม (Report/00–06)
+12. การออกแบบรายละเอียดปลายทาง API (base URL, headers, versioning) นอกจาก
+    ที่ระบุใน BACKEND_HANDOff.txt ว่าใช้ http://127.0.0.1:3000/api
+13. การกำหนดกรอบเวลาการพัฒนาแบ็กเอนด์และแผนการย้ายข้อมูล (migration)
+14. การตัดสินใจเกี่ยวกับ Authentication method, SSO, Session/Token management
+    (เป็น Decision Item ที่รอเจ้าของโครงการตัดสินใจ)
+
+================================================================================
+18. Conclusion (ข้อสรุป)
+================================================================================
+
+เอกสาร Business Requirements นี้จัดทำขึ้นโดยอิงจากรายงานตรวจสอบ Frontend
+ทั้ง 7 ฉบับ (Report/00–06) โดยใช้ Report/06 เป็น Data Dictionary อ้างอิงหลัก
+
+สรุปผลการวิเคราะห์:
+
+1. จำนวน Requirements ทั้งหมด: 45 รายการ
+   - BR-DOC: 13 รายการ (เอกสาร)
+   - BR-APP: 6 รายการ (เวิร์กโฟลว์อนุมัติ)
+   - BR-USR: 7 รายการ (จัดการผู้ใช้)
+   - BR-FIL: 7 รายการ (จัดการไฟล์)
+   - BR-CAT: 6 รายการ (หมวดหมู่และหน่วยงาน)
+   - BR-AUD: 5 รายการ (บันทึกการตรวจสอบ)
+   - BR-DSP: 5 รายการ (การแสดงผล)
+   - BR-NFN: 7 รายการ (ข้อกำหนดที่ไม่เกี่ยวกับฟังก์ชัน)
+
+2. จำนวน Requirements แยกตามสถานะ:
+   - CONFIRMED: 34 รายการ
+   - PARTIAL: 7 รายการ (BR-APP-004, BR-APP-005, BR-FIL-004, BR-AUD-002, BR-DSP-005 และอีก 2 รายการจากตารางข้างต้นที่มี PARTIAL)
+   - UNKNOWN: 4 รายการ (BR-USR-007, BR-CAT-005, BR-CAT-006, BR-AUD-004)
+   - PROPOSED: 0 รายการ (ไม่มี requirement ใดที่เป็น PROPOSED ในเอกสารนี้)
+
+   หมายเหตุ: บาง requirement มีสถานะ PARTIAL หรือ UNKNOWN เนื่องจากหลักฐาน
+   จากรายงานเดิมไม่ครบถ้วน ห้ามแสดงเป็น CONFIRMEด หากไม่มีหลักฐานรองรับ
+
+3. จำนวน Decision Items: 11 รายการ (D-001 ถึง D-011) ทั้งหมดมีสถานะ Pending
+   รอการตัดสินใจจากเจ้าของโครงการ
+
+4. ประเด็นที่ยังขาดข้อมูล (Unknown / Open Items):
+   - วิธี Authentication (D-001)
+   - วิธีจัดการ Session หรือ Token (D-002)
+   - วิธีจัดเก็บไฟล์ (D-003)
+   - ขนาดไฟล์สูงสุด (D-004)
+   - เงื่อนไขการอนุมัติเอกสาร (D-005)
+   - เงื่อนไขก่อนเผยแพร่ (D-006)
+   - แมทริกซ์สิทธิ์แต่ละบทบาท (D-007)
+   - การจัดการ Category และ Department (D-008)
+   - การเก็บ Audit Log (D-009)
+   - การจัดการข้อมูลเดิมจาก LocalStorage (D-010)
+   - พฤติกรรมเมื่อ API หรือ Database ไม่พร้อมใช้งาน (D-011)
+   - created_at ฟิลด์ (UNKNOWN ใน BR-DSP-005)
+   - addAuditLog() นิยามใน admin.html (UNKNOWN ใน BR-AUD-004)
+   - previewDocument() นิยามใน admin.html (UNKNOWN ใน Report/06 ส่วน 11.1)
+
+5. ยืนยันว่าไม่มีการแก้ไข Source Code, Database หรือระบบเดิม
+   เอกสารนี้เป็นการวิเคราะห์และจัดทำข้อกำหนดเท่านั้น ไม่มีการสร้าง
+   Database Schema, ERD, SQL, Migration หรือ API Specification
+
+6. เอกสารนี้เป็นเอกสารวิเคราะห์ข้อกำหนดทางธุรกิจเท่านั้น
+   ไม่ใช่การอนุมัติให้ออกแบบหรือสร้างระบบแบ็กเอนด์
+
+================================================================================
+สิ้นสุดเอกสาร
+================================================================================

@@ -1,0 +1,1 @@
+- [Report/08 completed](memory/report-08-completed.md) — Review/correction of Report/07-business-requirements.txt; found count errors (56 not 45 requirements), status conflation, Data Dictionary counting errors, backend status errors, language corruption; all 11 Decision Items remain Pending

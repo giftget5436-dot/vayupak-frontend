@@ -1,0 +1,580 @@
+================================================================================
+VAYUPAK FRONTEND — FULL SOURCE CODE AUDIT & DOCUMENTATION
+(รายงานการตรวจสอบซอร์ซโค้ดฝั่งฝาหน้าและเอกสารประกอบอย่างเต็มรูปแบบ)
+โครงการ: ระบบเอกสารราชการ / หนังสือเวียน ภาครัฐไทย (Vayupak frontend)
+วันที่จัดทำ: 2026-11-16
+สถานะ: READ-ONLY (ไม่มีการแก้ไขโค้ดต้นทางหรือไฟล์กำหนดค่าใด ๆ)
+ไฟล์ที่สร้างใหม่เพียงไฟล์เดียว: Report/00-frontend-full-audit.txt
+================================================================================
+
+หมายเหตุการอ่านรายงาน
+---------------------
+- แต่ละหัวข้อ (A–O) แบ่งเป็น 4 ส่วนย่อย ได้แก่
+  1) ข้อเท็จจริงที่ยืนยันแล้ว (Verified Facts) — อ้างอิงบรรทัดและไฟล์จริง
+  2) ข้อสันนิษฐาน (Inference) — ข้อสรุปจากอ่านโค้ด ยังไม่ได้ทดสอบจริง
+  3) คำแนะนำ (Recommendation) — ข้อเสนอสำหรับทีมแบ็กเอนด์ออกแบบ Schema และ REST API
+  4) ยังไม่ทราบ (Unknown) — สิ่งที่ไม่ปรากฏในซอร์ซโค้ดที่อ่านแล้ว
+- อ้างอิงตำแหน่งโค้ดเป็น `ไฟล์:บรรทัด`
+- ทุกเนื้อหาเขียนเป็นภาษาไทย
+
+
+================================================================================
+A. ภาพรวมและวัตถุประสงค์ของการตรวจสอบ (Overview & Objective)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - โครงการ Vayupak frontend เป็นเว็บแอปพลิเคชันฝั่ง client แบบสถิต (static)
+     สร้างด้วย HTML5 + JavaScript (ES6 async/await, Fetch API, DOM API, FileReader)
+     ไม่มีขั้นตอนสร้าง (build step) และไม่มี package.json / npm
+   - ใช้ Tailwind CSS v3 ผ่าน CDN, Font Awesome ผ่าน CDN, Google Fonts
+     (Sarabun, Prompt, Inter, Plus Jakarta Sans)
+   - มีไฟล์คู่ .html / .php สำหรับทุกหน้า ได้แก่ index, admin, director, superadmin
+     โดย .php เป็น wrapper ของ Apache/XAMPP และเนื้อหา HTML เหมือน .html แทบทั้งหมด
+     (ต่างเฉพาะบรรทัดหัวเรื่องและข้อความตัวเลือกเล็กน้อย ยืนยันจาก diff แล้ว)
+   - ププレ完全な이름ฟิลด์
+   - ทุกข้อมูลถูกเก็บเฉพาะใน Browser LocalStorage (7 คีย์) ไม่มีแบ็กเอนด์จริง
+     ยกเว้นการดึง static JSON ไฟล์เดียวจาก assets/data/documents.json
+   - อัปโหลดไฟล์ใช้ Base64 Data URL (FileReader.readAsDataURL) ไม่ใช่ multipart/form-data
+   - เป้าหมายแบ็กเอนด์ในอนาคต: Express 5 + PostgreSQL ที่ http://127.0.0.1:3000/api
+     (ยังไม่ได้สร้าง) ตามเอกสาร BACKEND_HANDOFF.txt
+   - บทบาทผู้ใช้: superadmin, director, officer (admin), viewer
+   - สิทธิ์: create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit
+   - ไม่มีหน้า login, ไม่มี JWT/Bearer token, ไม่มีการสกัดการตอบสนอง 401/403
+
+2) ข้อสันนิษฐาน
+   - หน้า .html เป็นตัวต้นฉบับที่นักพัฒนาฝั่ง frontend แก้ไข ส่วน .php ถูกสร้างขึ้น
+     เพื่อรันบนเซิร์ฟเวอร์ Apache ในสภาพแวดล้อมพัฒนาเท่านั้น
+   - โลจิกธุรกิจทั้งหมดอยู่ใน JavaScriptฝั่ง client เซิร์ฟเวอร์ไม่มีส่วนในการตรวจ
+     สิทธิ์หรือจัดการข้อมูล
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรออกแบบให้รองรับการย้ายข้อมูลจาก LocalStorage มาเก็บใน PostgreSQL
+     โดยเก็บข้อมูลเดียวกันนี้ในตาราง documents, users, audit_logs, trash_docs
+   - ควรออกแบบระบบตรวจสอบสิทธิ์ (authentication/authorization) ใหม่ทั้งหมดบนฝั่งเซิร์ฟเวอร์
+     เนื่องจากของเดิมบังคับใช้เฉพาะฝั่ง client เท่านั้น
+
+4) ยังไม่ทราบ
+   - รายละเอียดปลายทาง API ที่แน่ชด (base URL, headers, version) นอกจากที่ระบุใน
+     BACKEND_HANDOFF.txt ว่าใช้ http://127.0.0.1:3000/api
+   - กรอบเวลาการพัฒนาแบ็กเอนด์และแผนการย้ายข้อมูล (migration)
+
+
+================================================================================
+B. โครงสร้างไฟล์ทั้งหมด (File Inventory)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว (ไฟล์ที่อ่านแล้วทั้งหมด)
+   ルートไดเรกทอรี /c/dev/vayupak-frontend/
+   - README.md (42 ไบต์) — หัวเรื่องเดียว "# vayupak-frontend"
+   - BACKEND_HANDOFF.txt (63,090 ไบต์) — สเปกแบ็กเอนด์ที่เสนอ 18 API, request/response JSON,
+     โมเดลข้อมูล (Document/User/AuditLog), ค้นหา/กรอง/หน้า, อัปโหลด/ดาวน์โหลดไฟล์,
+     การ map หน้าสู่ API, DDL ของ PostgreSQL ร่าง, เช็คลิสต์ API 22 end-point
+   - BACKEND_HANDOFF_REVIEW.txt (30,554 ไบต์) — ชี้แจง REAL vs PROPOSED: มีการเรียกเครือข่าย
+     จริงเพียงครั้งเดียว; รายชื่อ 7 คีย์ LocalStorage; ยืนยันอัปโหลด Base64;
+     ไม่มี JWT/หน้า login; บทบาท + แมทริกซ์สิทธิ์; ข้อที่ตกไป (category_label, director_note,
+     approved_by/approved_at, deleted_at/deleted_by, ภาษาไทย/อังกฤษ)
+   - index.html (36,186 ไบต์) / index.php (36,183 ไบต์) — พอร์ทัลสาธารณะ: แถบรัฐบาลส่วนบน,
+     ค้นหา, แท็บหมวดหมู่ (ทั้งหมด/ประกาศ-คำสั่ง/แต่งตั้งคณะกรรมการ/ฝึกอบรม-สัมมนา/หนังสือเวียนทั่วไป),
+     รายการเอกสาร + ตัวกรอง + แยกหน้า, มอลดูรายละเอียดเอกสาร (ตัวอย่าง PDF ใน iframe,
+     ดาวน์โหลด, นับจำนวนเข้าชม/ดาวน์โหลด), มอลดูตัวอย่างก่อนอัปโหลด, toast, ท้ายเว็บ gov;
+     โหลด assets/js/app.js
+   - assets/js/app.js (59,222 ไบต์) — โลจิกหลักฝั่ง client: loadDocuments() ดึงจาก
+     assets/data/documents.json หรือสำรองด้วยชุดข้อมูล 14 เอกสารที่ฝังไว้; LocalStorage
+     vayupak_starred; แสดง/กรอง/เรียง/แยกหน้า; openDocModal เพิ่ม views;
+     downloadDoc เพิ่ม downloads; toggleStar บันทึกลง LocalStorage;
+     initFontSize/setFontSize บันทึก preferred_font_size; doc_type = file/link/both;
+     display_scope = both/category_only
+   - assets/css/custom.css — นำเข้า Google Fonts, ขยายธีม Tailwind (royal/sky), สไตล์กำหนดเอง
+     (doc-card-modern, star-btn, ป้ายระดับความเร่งด่วน, สคอลบาร์, มอลล์แบคดรอป,
+     ขนาดตัวอักษรเข้าถึงได้ 16/20/24px)
+   - assets/data/documents.json — 14 เอกสารเมล็ดพันธุ์; ฟิลด์: id, doc_no, title, category,
+     date, date_th, department, urgency, is_pinned, doc_type, period, period_start, period_end,
+     period_mode, file_name, file_size, views, downloads, description, link_url
+   - assets/images/logo.svg — SVG inline "นกวายุภักษ์" (Vayupak Bird) ทอง/น้ำเงินไล่สี, 200x200 viewBox
+   - assets/images/logo.png — PNG ไบนารี (4.6 KB) รายงานชื่อ/ขนาด/ชนิดเท่านั้น
+   - admin.html (178,018 ไบต์) / admin.php (178,034 ไบต์) — งานบริหารเอกสาร (บทบาท officer):
+     เมนูข้าง (เอกสาร/หมวดหมู่/แผนก/ถังขยะ/บัญชี), แถบ KPI, ตารางเอกสาร, ฟอร์มสร้าง/แก้ไขเอกสาร,
+     ตารางหมวดหมู่, รายการแผนก, ตั้งค่าบัญชี, ถังขยะและกู้คืน. สคริปต์ inline บรรทัด ~1456–3115:
+     loadInitialData อ่าน LocalStorage vayupak_admin_doc หรือดึง documents.json;
+     saveToStorage เก็บ vayupak_admin_docs; submitCreateDocForm สร้าง/แก้ไขเอกสาร,
+     ซิงก์ไปยัง vayupak_director_docs (คิวขออนุมัติ), ใช้ FileReader.readAsDataURL
+     เก็บเป็น file_data_url; executeDelete ย้ายไปยัง vayupak_trash_docs พร้อม
+     deleted_at/deleted_by; recoverDoc/permanentDeleteDoc; addAuditLog เก็บ vayupak_audit_logs;
+     loadAccountProfile/saveAccountProfile เก็บ vayupak_users;
+     renderActivityHistory อ่าน vayupak_audit_logs
+   - director.html (176,114 ไบต์) / director.php (176,156 ไบต์) — พอร์ทัลอนุมัติ (ผู้อำนวยการ,
+     ธีมสีส้ม): เมนูข้าง (พิจารณาและอนุมัติเอกสาร/คลังหนังสือเวียนหน้าเว็บ/ถังขยะ/ตั้งค่า),
+     ผู้ใช้ นายปริญญา ศิริวัฒน์. โหลด 200 บรรทัดแรกแล้ว; สคริปต์ inline ส่วนที่เหลือ
+     ยังไม่ได้อ่านทั้งหมด (คิวอนุมัติ, ตรรกะอนุมัติ/ปฏิเสธ, การใช้งาน vayupak_director_docs)
+   - superadmin.html (189,125 ไบต์) / superadmin.php (189,214 ไบต์) — คอนโซลผู้ดูแลระบบสูงสุด
+     (ดร.วิทวัส พัฒนพงศ์, ธีมสีม่วง, คลาส darkMode): เมนูข้าง (จัดการสิทธิผู้ใช้งาน 8 /
+     จัดการเอกสารทั้งหมด 14 / โครงสร้างสำนักและหมวดหมู่ / ประวัติความปลอดภัย Audit).
+     โหลด 200 บรรทัดแรกแล้ว; สคริปต์ inline ส่วนที่เหลือยังไม่ได้อ่านทั้งหมด
+     (การจัดการผู้ใช้, บทบาท, ดูบันทึกการตรวจสอบ)
+   - img/Ministry.webp — ไบนารี รายงานชื่อ/ขนาด/ชนิดเท่านั้น (ยังไม่ได้อ่าน)
+
+2) ข้อสันนิษฐาน
+   - ไฟล์ .html และ .php คู่กันเป็นกระจก (mirror) ของกันและกัน ต่างกันเฉพาะ wrapper PHP
+     และข้อความหัวเรื่องเล็กน้อยเท่านั้น
+
+3) คำแนะนำ
+   - ทีมแบ็กเอนด์ควรถือว่าเนื้อหาเชิงตรรกะอยู่ใน .html (JavaScript inline) เป็นแหล่งข้อมูล
+     อ้างอิงหลักสำหรับการออกแบบ API
+
+4) ยังไม่ทราบ
+   - รายละเอียดเต็มของสคริปต์ inline ใน director.html และ superadmin.html ส่วนที่เกิน
+     200 บรรทัดแรก (ยังไม่ได้อ่านครบถ้วน)
+
+
+================================================================================
+C. สถาปัตยกรรมระบบ (System Architecture)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - สถาปัตยกรรมแบบไคลเอ็นต์เดี่ยว (client-side only): Static HTML + Vanilla JS
+     ทำงานทั้งหมดในเบราว์เซอร์ ไม่มีเซิร์ฟเวอร์แอปในตัว
+   - การดึงข้อมูลเครือข่ายครั้งเดียว: app.js บรรทัด ~25 ใช้ fetch() โหลด
+     assets/data/documents.json หากล้มเหลวจะใช้ข้อมูล 14 เอกสารที่ฝังในโค้ดเป็นสำรอง
+   - การเก็บสถานะทั้งหมดอยู่ใน LocalStorage ของเบราว์เซอร์ (7 คีย์)
+   - การนำทางระหว่างหน้าใช้การโหลดหน้า HTML ใหม่ (ไม่ใช่ Single-Page Application)
+   - การอัปโหลดไฟล์อ่านเป็น Data URL Base64 ผ่าน FileReader แล้วเก็บเป็นสตริงใน LocalStorage
+   - ธีมปรับตามบทบาท: officer (admin) = admin.html, director = director.html,
+     superadmin = superadmin.html (แต่ไม่มีการบังคับสิทธิ์บนฝั่งเซิร์ฟเวอร์)
+
+2) ข้อสันนิษฐาน
+   - การออกแบบตั้งใจให้แยกหน้าตามบทบาทเพื่อความสะดวกในการพัฒนาfrontend
+     โดยไม่พึ่งพาแบ็กเอนด์ในระยะต้น
+   - ตัวเลือก .php มีไว้เพื่อจำลองสภาพแวดล้อมจริงบน Apache/XAMPP เท่านั้น
+
+3) คำแนะนำ
+   - แบ็กเอนด์ใหม่ควรเป็น REST API แบบ Stateless (Express 5 + Postgreตามที่วางไว้)
+     ใช้ JWT หรือ session สำหรับการยืนยันตัวตน และตรวจสอบสิทธิ์บนฝั่งเซิร์ฟเวอร์ทุกคำขอ
+   - ควรออกแบบ endpoint สำหรับเอกสาร, ผู้ใช้, บันทึกการตรวจสอบ, ถังขยะ
+     แยกตามบทบาทที่ระบุไว้
+
+4) ยังไม่ทราบ
+   - รายละเอียด middleware, การจัดการ session, และโครงสร้างโฟลเดอร์ของแบ็กเอนด์ที่จะสร้าง
+
+
+================================================================================
+D. หน้าและเส้นทางการทำงาน (Pages & User Flows)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - index.html — หน้าหลักสาธารณะ: แถบรัฐบาลส่วนบน, กล่องค้นหา, แท็บหมวดหมู่ 5 แท็บ,
+     รายการเอกสารพร้อมตัวกรองและแยกหน้า, มอลดูรายละเอียดเอกสาร (ตัวอย่าง PDF ใน iframe,
+     ปุ่มดาวน์โหลด, นับจำนวนเข้าชม views และจำนวนดาวน์โหลด downloads), มอลดูตัวอย่างก่อนอัปโหลด,
+     แจ้งเตือน toast, ท้ายเว็บ gov; โหลด assets/js/app.js
+   - admin.html — หน้าบริหารเอกสารของเจ้าหน้าที่ (officer): เมนูข้าง (เอกสาร/หมวดหมู่/แผนก/ถังขยะ/บัญชี),
+     แถบ KPI, ตารางเอกสาร, ฟอร์มสร้าง/แก้ไขเอกสาร, ตารางหมวดหมู่, รายการแผนก,
+     ตั้งค่าบัญชี, ถังขยะและกู้คืน
+   - director.html — หน้าอนุมัติของผู้อำนวยการสำนัก/กอง (ธีมสีส้ม): เมนูข้าง
+     (พิจารณาและอนุมัติเอกสาร/คลังหนังสือเวียนหน้าเว็บ/ถังขยะ/ตั้งค่า),
+     ผู้ใช้ นายปริญญา ศิริวัฒน์
+   - superadmin.html — คอนโซลผู้ดูแลระบบสูงสุด (ดร.วิทวัส พัฒนพงศ์, ธีมสีม่วง, darkMode):
+     เมนูข้าง (จัดการสิทธิผู้ใช้งาน / จัดการเอกสารทั้งหมด / โครงสร้างสำนักและหมวดหมู่ /
+     ประวัติความปลอดภัย Audit)
+
+2) ข้อสันนิษฐาน
+   - เส้นทางการทำงานทั่วไป: เจ้าหน้าที่สร้างเอกสาร (draft) → ส่งให้ผู้อำนวยการพิจารณา
+     (pending) → ผู้อำนวยการอนุมัติ (approved/published) → เผยแพร่บนหน้าสาธารณะ index.html
+     → ผู้ชมทั่วไปดูและดาวน์โหลดได้
+   - เอกสารที่ถูกลบจะเข้าสู่ถังขยะ (soft delete) ก่อนจะลบถาวรหรือกู้คืนได้
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรมี endpoint สำหรับแต่ละหน้า: GET/POST/PATCH/DELETE เอกสาร,
+     GET/POST ผู้ใช้และบทบาท, GET บันทึกการตรวจสอบ, POST/DELETE สำหรับถังขยะ
+   - ควรออกแบบตัวกรองและแยกหน้า (pagination) บนฝั่งเซิร์ฟเวอร์เพื่อรองรับข้อมูลจำนวนมาก
+
+4) ยังไม่ทราบ
+   - เส้นทาง URL ที่แน่ชดของแต่ละหน้าในแบ็กเอนด์ (เช่น /api/documents, /api/users)
+
+
+================================================================================
+E. บทบาทและสิทธิ์การเข้าถึง (Roles & Permissions)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - บทบาทที่กำหนดไว้: superadmin, director, officer (admin), viewer
+   - สิทธิ์ที่กำหนดไว้: create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit
+   - superadmin.html อ้างถึงผู้ใช้ ดร.วิทวัส พัฒนพงศ์ (superadmin) และค่าเริ่มต้น
+     username 'superadmin', email 'superadmin@mof.go.th', แผนก 'สำนักงานปลัดกระทรวงการคลัง',
+     ตำแหน่ง 'ผู้ดูแลระบบสารสนเทศสูงสุด (Super Admin)' (superadmin.html:2878–2886)
+   - director.html อ้างถึงผู้ใช้ นายปริญญา ศิริวัฒน์ (director)
+   - การค้นหาผู้ใช้บทบาท director ใน vayupak_users เพื่อกำหนดแผนกปัจจุบันของผู้อำนวยการ
+     (director.html:1482–1488)
+   - ตรวจสอบสิทธิ์และแสดงข้อมูลเฉพาะบทบาทบนฝั่ง client เท่านั้น (เช่น superadmin
+     แสดงเมนูจัดการผู้ใช้และประวัติความปลอดภัย)
+   - ฟอร์มสร้างบัญชี superadmin บันทึก role: 'superadmin', roleName, status: 'active'
+     (superadmin.html:2909–2920)
+
+2) ข้อสันนิษฐาน
+   - officer (admin) มีสิทธิ์สร้างและแก้ไขเอกสาร แต่ต้องรอผู้อำนวยการอนุมัติก่อนเผยแพร่
+   - viewer ดูเอกสารที่เผยแพร่แล้วเท่านั้น ไม่สามารถสร้างหรือแก้ไขได้
+   - superadmin จัดการผู้ใช้ บทบาท สิทธิ์ และดูบันทึกการตรวจสอบทั้งหมด
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรออกแบบตาราง users (id, username, email, role, department, position,
+     status, created_at, updated_at) และตาราง permissions หรือ role_permissions
+   - ทุก endpoint ควรตรวจสอบ JWT/session และสิทธิ์ของบทบาทบนฝั่งเซิร์ฟเวอร์
+     ไม่ควรพึ่งพาการบังคับสิทธิ์เฉพาะฝั่ง client
+   - ควรมี middleware ตรวจสอบบทบาทก่อนให้เข้าถึง endpoint ตามตารางสิทธิ์ข้างต้น
+
+4) ยังไม่ทราบ
+   - แมทริกซ์สิทธิ์ที่ละเอียดว่าบทบาทใดสามารถเข้าถึง endpoint ใดบ้าง (นอกจากที่ระบุ
+     ใน BACKEND_HANDOFF_REVIEW.txt แบบกว้าง ๆ)
+
+
+================================================================================
+F. การจัดเก็บข้อมูลในเครื่อง (LocalStorage Data Storage)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว (7 คีย์ LocalStorage)
+   - vayupak_starred (app.js:13) — รหัสเอกสารที่ผู้ใช้ถูกใจ (starred) เป็นอาร์เรย์
+   - vayupak_admin_docs (admin.html:1474) — รายการเอกสารของฝ่ายบริหาร (เจ้าหน้าที่)
+   - vayupak_director_docs (director.html:1425) — รายการเอกสารที่รอ/ผ่านการอนุมัติของผู้อำนวยการ
+   - vayupak_trash_docs (director.html:2773) — รายการเอกสารในถังขยะ (soft delete)
+   - vayupak_users (director.html:1482) — รายการผู้ใช้และบทบาท
+   - vayupak_audit_logs (director.html:2727) — บันทึกการตรวจสอบกิจกรรม
+   - preferred_font_size (app.js:1170) — ขนาดตัวอักษรที่ผู้ใช้เลือก (sm/md/lg)
+
+   รูปแบบการอ่าน/เขียน (ตัวอย่าง):
+   - อ่าน: JSON.parse(localStorage.getItem('คีย์') || '[]')
+   - เขียน: localStorage.setItem('คีย์', JSON.stringify(ข้อมูล))
+   - ตัวอย่างการอ่านผู้ใช้: director.html:1482
+   - ตัวอย่างการเขียนบันทึกตรวจสอบ: director.html:2727–2730
+   - ตัวอย่างการจัดการถังขยะ: director.html:2773–2843 (อ่าน/เขียน vayupak_trash_docs
+     และ vayupak_admin_docs)
+
+2) ข้อสันนิษฐาน
+   - ข้อมูลทั้งหมดอาศัยเฉพาะเบราว์เซอร์เครื่องนั้น ถ้าเคลียร์ LocalStorage ข้อมูลจะหายทั้งหมด
+   - ไม่มีการซิงก์ข้อมูลระหว่างอุปกรณ์หรือเบราว์เซอร์ต่าง ๆ
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรออกแบบตาราง PostgreSQL ให้ครอบคลุมข้อมูลใน 7 คีย์นี้:
+     documents (แทนที่ vayupak_admin_docs / vayupak_director_docs),
+     users (แทนที่ vayupak_users), audit_logs (แทนที่ vayupak_audit_logs),
+     trash_docs (แทนที่ vayupak_trash_docs), starred_documents (แทนที่ vayupak_starred),
+     user_preferences (แทนที่ preferred_font_size)
+   - ควรวางแผนย้ายข้อมูลจาก LocalStorage มาเก็บในฐานข้อมูลเมื่อเปลี่ยนไปใช้แบ็กเอนด์จริง
+
+4) ยังไม่ทราบ
+   - โครงสร้างคอลัมน์และชนิดข้อมูลที่แน่ชดของแต่ละตารางใน PostgreSQL (ยังเป็นร่างใน
+     BACKEND_HANDOFF.txt)
+
+
+================================================================================
+G. โมเดลข้อมูล (Data Model)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - โครงสร้างเอกสารใน documents.json (14 เอกสารเมล็ดพันธุ์):
+     id, doc_no, title, category, date, date_th, department, urgency, is_pinned,
+     doc_type, period, period_start, period_end, period_mode, file_name, file_size,
+     views, downloads, description, link_url
+   - doc_type มีค่า file / link / both
+   - display_scope มีค่า both / category_only
+   - urgency ระบุระดับความเร่งด่วนของเอกสาร (แสดงเป็นป้ายสีใน UI)
+   - is_pinned ปักหมุดเอกสารให้แสดงก่อน
+   - period_mode ระบุโหมดช่วงเวลาของเอกสาร
+   - file_size เก็บเป็นสตริง (ขนาดไฟล์)
+   - views/downloads เป็นตัวเลขนับจำนวนครั้งที่เปิดดูและดาวน์โหลด
+   - สถานะการอนุมัติใน director.html: isValidApprovalStatus กำหนดค่าได้แก่
+     pending / approved / revision เท่านั้น (director.html:1412–1414)
+   - inferApprovalStatus (director.html:1416–1421): rejected_at/rejected_by → 'revision';
+     approved_at หรือ is_published === true → 'approved'; อื่น ๆ → 'pending'
+
+2) ข้อสันนิษฐาน
+   - เอกสารแต่ละรายการสามารถมีทั้งไฟล์แนบและลิงก์ภายนอกพร้อมกัน (doc_type = both)
+   - ฟิลด์ period_start/period_end/period_mode ใช้สำหรับเอกสารที่มีช่วงเวลาบังคับใช้
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรออกแบบตาราง documents ดังนี้ (คำแนะนำ):
+     id (PK), doc_no (unique), title, category (FK), date, date_th, department,
+     urgency, is_pinned (boolean), doc_type (enum: file/link/both), period,
+     period_start, period_end, period_mode, file_name, file_size, file_url (แทนที่ Base64),
+     views (int), downloads (int), description, link_url, approval_status (enum: pending/approved/revision),
+     created_by (FK users), approved_by (FK users), approved_at (timestamp),
+     created_at, updated_at, deleted_at (soft delete), deleted_by (FK users)
+   - ตาราง categories (id, name, label_th, label_en), departments (id, name)
+   - เก็บไฟล์จริงใน object storage หรือ filesystem แยกต่างหาก ไม่เก็บ Base64 ในฐานข้อมูล
+
+4) ยังไม่ทราบ
+   - ชนิดข้อมูลและข้อจำกัด (constraint) ของคอลัมน์แต่ละตัวใน PostgreSQL
+   - ว่าฟิลด์ category_label, director_note, approved_by/approved_at, deleted_at/deleted_by,
+     ภาษาไทย/อังกฤษ จะถูกเพิ่มเข้ามาเมื่อใด (ถูกชี้ให้เห็นว่าไม่มีในโค้ดปัจจุบัน
+     ตาม BACKEND_HANDOFF_REVIEW.txt)
+
+
+================================================================================
+H. การจัดการไฟล์ (File Management)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - อัปโหลดไฟล์ใช้ FileReader.readAsDataURL แปลงไฟล์เป็น Base64 Data URL
+     แล้วเก็บในฟิลด์ file_data_url (admin.html: submitCreateDocForm)
+   - ไม่มีการใช้ multipart/form-data หรือการอัปโหลดไฟล์จริงไปยังเซิร์ฟเวอร์
+   - ดาวน์โหลดเอกสารผ่าน downloadDoc ใน app.js ซึ่งเพิ่มตัวนับ downloads
+   - เปิดตัวอย่างเอกสารในมอลโดยใช้ iframe (สำหรับ PDF)
+   - logo.svg เป็นภาพโลโก้แบบ inline SVG "นกวายุภักษ์" สีทอง/น้ำเงินไล่สี 200x200 viewBox
+   - logo.png เป็นไฟล์ PNG ไบนารี (4.6 KB)
+   - img/Ministry.webp เป็นภาพโลโก้กระทรวง (ยังไม่ได้อ่านรายละเอียด)
+
+2) ข้อสันนิษฐาน
+   - การเก็บไฟล์เป็น Base64 ใน LocalStorage ทำให้ขนาดที่เก็บได้จำกัดและไม่เหมาะกับไฟล์ขนาดใหญ่
+   - ในระบบจริงควรอัปโหลดไฟล์ไปยังเซิร์ฟเวอร์หรือ cloud storage แล้วเก็บเพียง URL
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรมี endpoint POST /api/documents/upload รับไฟล์แบบ multipart/form-data,
+     เก็บไฟล์ใน storage แยกต่างหาก แล้วคืน file URL
+   - frontend ควรส่ง file_url แทนที่จะส่ง Base64 Data URL
+   - ควรจำกัดขนาดไฟล์และชนิดไฟล์ที่อนุญาตบนฝั่งเซิร์ฟเวอร์
+
+4) ยังไม่ทราบ
+   - ชนิดไฟล์และขนาดสูงสุดที่อนุญาตในระบบปัจจุบัน
+   - ตำแหน่งเก็บไฟล์จริงในแบ็กเอนด์ที่จะสร้าง
+
+
+================================================================================
+I. เวิร์กโฟลว์เอกสาร (Document Workflow)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - เจ้าหน้าที่สร้างเอกสารผ่าน submitCreateDocForm (admin.html) แล้วซิงก์ไปยัง
+     vayupak_director_docs เป็นคิวขออนุมัติ (approval queue)
+   - ผู้อำนวยการดูคิวเอกสารที่รออนุมัติผ่าน renderPendingCards() (director.html:1502)
+   - สถานะการอนุมัติ: pending / approved / revision (director.html:1412–1414)
+   - inferApprovalStatus (director.html:1416–1421) สรุปสถานะจาก rejected_at/rejected_by,
+     approved_at/is_published
+   - initApprovalData (director.html:1423) รวมเอกสารจาก vayupak_admin_docs และ
+     vayupak_director_docs ใช้ข้อมูลตัวอย่าง DEFAULT_APPROVAL_DOCS หากไม่มีข้อมูลจริง
+   - saveApprovalData (director.html:1863) เขียนผลลัพธ์ลง vayupak_director_docs
+   - การอนุมัติ/ส่งคืนแก้ไข: action 'return'/'revision' ส่งกลับให้เจ้าหน้าที่แก้ไข;
+     action true/'approve' ลงนามอนุมัติ (director.html:1854–1860)
+   - เอกสารที่อนุมัติแล้วจะแสดงบนหน้าสาธารณะ index.html
+   - executeDelete (admin.html) ย้ายเอกสารไปยัง vayupak_trash_docs พร้อม
+     deleted_at/deleted_by (soft delete)
+   - recoverDoc/permanentDeleteDoc สำหรับกู้คืนหรือลบถาวรจากถังขยะ
+
+2) ข้อสันนิษฐาน
+   - เวิร์กโฟลว์มาตรฐาน: draft → pending approval (director) → approved/published → trash (soft delete)
+     → recover/permanent delete
+   - เอกสารสถานะ revision ต้องแก้ไขแล้วส่งอนุมัติใหม่
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรออกแบบ endpoint สำหรับแต่ละขั้นตอนเวิร์กโฟลว์:
+     POST /api/documents (สร้าง draft), POST /api/documents/:id/submit (ส่งขออนุมัติ),
+     POST /api/documents/:id/approve (อนุมัติ), POST /api/documents/:id/reject (ส่งคืนแก้ไข),
+     DELETE /api/documents/:id (soft delete), POST /api/documents/:id/restore (กู้คืน),
+     DELETE /api/documents/:id/permanent (ลบถาวร)
+   - ควรบันทึก approved_by, approved_at, rejected_by, rejected_at ในตาราง documents
+
+4) ยังไม่ทราบ
+   - ผู้อำนวยการสามารถอนุมัติเอกสารของแผนกใดได้บ้าง (จำกัดแผนกหรือไม่)
+   - มีกระบวนการลงนามดิจิทัลหรือไม่
+
+
+================================================================================
+J. API จริง vs Mock (Real vs Mock APIs)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - การเรียกเครือข่ายจริงมีเพียงครั้งเดียว: app.js ดึง assets/data/documents.json
+     (หรือใช้ข้อมูล 14 เอกสารที่ฝังในโค้ดเป็นสำรอง)
+   - การดำเนินการอื่นทั้งหมด (สร้าง, อ่าน, อัปเดต, ลบ เอกสาร/ผู้ใช้/บันทึก/ถังขยะ)
+     ใช้ LocalStorage เท่านั้น ไม่มีการเรียก API จริง
+   - ไม่มี JWT/Bearer token ในหัวข้อคำขอใด ๆ
+   - ไม่มีหน้า login และไม่มีการสกัดการตอบสนอง HTTP 401/403
+   - BACKEND_HANDOFF.txt เสนอ 18 API และเช็คลิสต์ 22 end-point แต่ยังไม่ได้สร้าง
+   - เป้าหมายแบ็กเอนด์: Express 5 + PostgreSQL ที่ http://127.0.0.1:3000/api
+
+2) ข้อสันนิษฐาน
+   - ทั้งระบบปัจจุบันเป็นต้นแบบ (prototype) ที่ใช้จำลองการทำงานแบ็กเอนด์ด้วย LocalStorage
+   - เมื่อสร้างแบ็กเอนด์จริงแล้ว frontend ควรถูกปรับให้เรียก API แทน LocalStorage
+
+3) คำแนะนำ
+   - แบ็กเอนด์ควรสร้าง REST API ตามที่ระบุใน BACKEND_HANDOFF.txt (18 API เสนอ, 22 end-point ในเช็คลิสต์)
+   - ควรออกแบบ request/response JSON ตามตัวอย่างในเอกสารโอนงานแบ็กเอนด์
+   - ควรเพิ่ม authentication middleware (JWT/session) และ role-based authorization ก่อนให้บริการ
+
+4) ยังไม่ทราบ
+   - รายละเอียด endpoint, method, path, request/response schema ที่แน่ชดของทั้ง 22 end-point
+   - กรอบเวลาการสร้างแบ็กเอนด์
+
+
+================================================================================
+K. ความเสี่ยงและด้านความปลอดภัย (Security Risks)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - ไม่มีระบบยืนยันตัวตน (authentication) ที่แท้จริง ไม่มีหน้า login, ไม่มี JWT/Bearer token
+   - ไม่มีการบังคับสิทธิ์ (authorization) บนฝั่งเซิร์ฟเวอร์ ทุกอย่างบังคับเฉพาะฝั่ง client
+   - ผู้ใช้สามารถแก้ไขข้อมูลใน LocalStorage ได้โดยตรงผ่านเครื่องมือฝั่ง client (DevTools)
+     ทำให้สามารถปลอมบทบาท สิทธิ์ หรือข้อมูลเอกสารได้
+   - ไม่มีการตรวจสอบหรือล้างข้อมูลนำเข้า (input sanitization) ก่อนบันทึกลง LocalStorage
+   - ไม่มีการป้องกันการโจมตีแบบ cross-site request forgery (CSRF)
+   - บันทึกการตรวจสอบ (audit log) ฮาร์ดคoded IP เป็น "10.240.12.88 (ภายใน)"
+     และผู้ใช้คงที่ "ดร.วิทวัส พัฒนพงศ์" (superadmin.html:1795–1800) ไม่สะท้อนตัวตนจริง
+   - การเก็บไฟล์เป็น Base64 ใน LocalStorage อาจทำให้ขนาดเกินขีดจำกัดและเปิดเผยเนื้อหาไฟล์
+     หากเข้าถึง LocalStorage ได้
+   - การแสดงตัวอย่าง PDF ผ่าน iframe อาจมีความเสี่ยงด้าน clickjacking หากไม่ตั้งค่า
+     X-Frame-Options / Content-Security-Policy (ไม่พบการตั้งค่าในโค้ด)
+
+2) ข้อสันนิษฐาน
+   - ระบบปัจจุบันไม่เหมาะกับการใช้งานจริงในสภาพแวดล้อมที่มีข้อมูลละเอียดอ่อน
+   - การเข้าถึงหน้า admin/director/superadmin ขึ้นอยู่กับการพิมพ์ URL โดยตรง ไม่มีการป้องกัน
+
+3) คำแนะนำ
+   - ควรสร้างระบบยืนยันตัวตน (login, JWT/session) และตรวจสอบสิทธิ์บนฝั่งเซิร์ฟเวอร์ทุก endpoint
+   - ควรไม่เชื่อถือข้อมูลจากฝั่ง client ต้องตรวจสอบและล้างข้อมูลนำเข้าทั้งหมดบนเซิร์ฟเวอร์
+   - ควรเก็บไฟล์ใน storage แยกต่างหากและควบคุมการเข้าถึงผ่าน signed URL
+   - ควรเพิ่มหัวข้อคำตอบด้านความปลอดภัย (Content-Security-Policy, X-Frame-Options,
+     X-Content-Type-Options, Strict-Transport-Security)
+   - บันทึกการตรวจสอบควรบันทึก user id, ip จริง, user-agent, เวลา และการดำเนินการบนฝั่งเซิร์ฟเวอร์
+
+4) ยังไม่ทราบ
+   - ข้อกำหนดด้านความปลอดภัยและการปฏิบัติตามกฎระเบียบของภาครัฐไทยที่ระบบต้องเป็นไปตาม
+
+
+================================================================================
+L. คำแนะนำสำหรับทีมแบ็กเอนด์ (Backend Recommendations)
+================================================================================
+
+1) ตารางฐานข้อมูลที่แนะนำ (PostgreSQL)
+   - users: id (PK), username (unique), email (unique), password_hash, role (enum: superadmin/director/officer/viewer),
+     department, position, name_th, status (enum: active/inactive), created_at, updated_at
+   - departments: id (PK), name, code
+   - categories: id (PK), name_th, name_en, department_id (FK)
+   - documents: id (PK), doc_no (unique), title, category_id (FK), department_id (FK),
+     date, date_th, urgency, is_pinned (boolean), doc_type (enum: file/link/both), period,
+     period_start, period_end, period_mode, file_name, file_size, file_url, views (int),
+     downloads (int), description, link_url, approval_status (enum: pending/approved/revision),
+     created_by (FK users), approved_by (FK users), approved_at (timestamp),
+     rejected_by (FK users), rejected_at (timestamp), rejection_reason,
+     created_at, updated_at, deleted_at (timestamp, soft delete), deleted_by (FK users)
+   - audit_logs: id (PK), user_id (FK users), action, target, ip, user_agent, status, created_at
+   - starred_documents: id (PK), user_id (FK users), document_id (FK documents), created_at
+   - user_preferences: id (PK), user_id (FK users), preferred_font_size, created_at, updated_at
+   - trash_docs: รวมอยู่ใน documents ผ่าน deleted_at (soft delete) หรือตารางแยกต่างหาก
+
+2) Endpoint REST API ที่แนะนำ
+   - GET/POST /api/documents, GET/PATCH/DELETE /api/documents/:id
+   - POST /api/documents/:id/submit, POST /api/documents/:id/approve,
+     POST /api/documents/:id/reject
+   - POST /api/documents/upload (multipart/form-data)
+   - GET/POST /api/users, GET/PATCH/DELETE /api/users/:id
+   - GET /api/roles, GET /api/permissions
+   - GET /api/departments, GET /api/categories
+   - GET /api/audit-logs
+   - POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me
+
+3) สิ่งที่ต้องเปลี่ยนจาก frontend ปัจจุบัน
+   - แทนที่การอ่าน/เขียน LocalStorage ด้วยการเรียก fetch API
+   - เพิ่ม JWT token ในหัวข้อ Authorization ของทุกคำขอที่ต้องสิทธิ์
+   - เปลี่ยนการอัปโหลดไฟล์จาก Base64 Data URL เป็น multipart/form-data
+   - เพิ่มการจัดการข้อผิดพลาด 401 (ยังไม่ได้ยืนยันตัวตน) และ 403 (ไม่มีสิทธิ์)
+
+4) คำแนะนำเพิ่มเติม
+   - ใช้การแยกหน้า (pagination) และตัวกรองบนฝั่งเซิร์ฟเวอร์
+   - เพิ่มดัชนี (index) บนคอลัมน์ที่ค้นหาบ่อย เช่น doc_no, category, department, created_at
+   - สำรองข้อมูล LocalStorage เดิมก่อนย้ายไปยังฐานข้อมูล
+
+
+================================================================================
+M. สรุปแบบตอบคำถาม 12 ข้อ (12-Question Summary)
+================================================================================
+
+คำถามที่ 1: Frontend ใช้เทคโนโลยีอะไรในการพัฒนา?
+ตอบ: HTML5 + JavaScript (ES6 async/await, Fetch API, DOM API, FileReader), Tailwind CSS v3 (CDN),
+Font Awesome (CDN), Google Fonts; ไม่มี build step, ไม่มี package.json/npm
+
+คำถามที่ 2: มีหน้าอะไรบ้าง และแต่ละหน้าทำหน้าที่อะไร?
+ตอบ: index.html (พอร์ทัลสาธารณะ ค้นหา ดูเอกสาร ดาวน์โหลด), admin.html (เจ้าหน้าที่
+สร้าง/แก้ไข/ลบเอกสาร จัดการถังขยะ), director.html (ผู้อำนวยการอนุมัติ/ปฏิเสธเอกสาร),
+superadmin.html (ผู้ดูแลระบบสูงสุด จัดการผู้ใช้ บทบาท ดูบันทึกตรวจสอบ)
+
+คำถามที่ 3: ระบบมีบทบาทผู้ใช้และสิทธิ์อะไรบ้าง?
+ตอบ: บทบาท superadmin, director, officer (admin), viewer; สิทธิ์ create_doc, approve_doc,
+publish_direct, delete_doc, manage_users, view_audit
+
+คำถามที่ 4: ระบบยืนยันตัวตนอย่างไร มีหน้า login หรือไม่?
+ตอบ: ไม่มีหน้า login, ไม่มี JWT/Bearer token, ไม่มีระบบยืนยันตัวตนบนฝั่งเซิร์ฟเวอร์;
+การควบคุมสิทธิ์ทำเฉพาะฝั่ง client เท่านั้น
+
+คำถามที่ 5: ข้อมูลถูกเก็บไว้ที่ไหน ใช้ LocalStorage กี่คีย์ อะไรบ้าง?
+ตอบ: เก็บใน Browser LocalStorage ทั้งหมด 7 คีย์ ได้แก่ vayupak_starred, vayupak_admin_docs,
+vayupak_director_docs, vayupak_trash_docs, vayupak_users, vayupak_audit_logs, preferred_font_size
+
+คำถามที่ 6: เวิร์กโฟลว์เอกสารเป็นอย่างไร?
+ตอบ: draft (เจ้าหน้าที่สร้าง) → pending approval (รอผู้อำนวยการ) → approved/published
+(เผยแพร่บนหน้าสาธารณะ) → trash (ลบนิ่ม soft delete) → recover/permanent delete (กู้คืน/ลบถาวร)
+
+คำถามที่ 7: มี API จริงกี่ endpoint ใช้ฐานข้อมูลอะไร?
+ตอบ: มีการเรียกเครือข่ายจริงเพียงครั้งเดียว (ดึง assets/data/documentsimovel.json);
+ยังไม่มีแบ็กเอนด์จริง เป้าหมายคือ Express 5 + PostgreSQL ที่ http://127.0.0.1:3000/api
+
+คำถามที่ 8: การอัปโหลดไฟล์ทำงานอย่างไร?
+ตอบ: ใช้ FileReader.readAsDataURL แปลงไฟล์เป็น Base64 Data URL เก็บใน LocalStorage
+ไม่ใช่ multipart/form-data
+
+คำถามที่ 9: มีความเสี่ยงด้านความปลอดภัยอะไรบ้าง?
+ตอบ: ไม่มีระบบยืนยันตัวตน, ไม่มีการบังคับสิทธิ์ฝั่งเซิร์ฟเวอร์, LocalStorage ถูกแก้ไขได้
+โดยผู้ใช้, ไม่มี CSRF protection, audit log ฮาร์ดคoded IP และผู้ใช้, ไม่มี input sanitization
+
+คำถามที่ 10: โมเดลข้อมูลเอกสารมีฟิลด์สำคัญอะไรบ้าง?
+ตอบ: id, doc_no, title, category, date, date_th, department, urgency, is_pinned, doc_type
+(file/link/both), period, period_start, period_end, period_mode, file_name, file_size,
+views, downloads, description, link_url
+
+คำถามที่ 11: สถานะการอนุมัติของเอกสารมีอะไรบ้าง?
+ตอบ: pending (รอพิจารณา), approved (อนุมัติแล้ว), revision (ส่งคืนแก้ไข)
+
+คำถามที่ 12: ข้อแนะนำสำหรับการออกแบบแบ็กเอนด์คืออะไร?
+ตอบ: สร้าง REST API (Express 5 + PostgreSQL), เพิ่ม JWT authentication และ role-based
+authorization บนฝั่งเซิร์ฟเวอร์, ออกแบบตาราง users/documents/audit_logs/departments/categories,
+เปลี่ยนการอัปโหลดเป็น multipart/form-data, เก็บไฟล์ใน storage แยกต่างหาก
+
+
+================================================================================
+N. การยืนยันว่าไม่มีการแก้ไขโค้ดต้นทางหรือไฟล์กำหนดค่า (No-Modification Confirmation)
+================================================================================
+
+1) ข้อเท็จจริงที่ยืนยันแล้ว
+   - การตรวจสอบครั้งนี้เป็นแบบ read-only เท่านั้น
+   - ไม่มีการแก้ไข, เพิ่ม, ลบ, หรือเขียนทับไฟล์ซอร์ซโค้ดหรือไฟล์กำหนดค่าใด ๆ
+     ในโครงการ /c/dev/vayupak-frontend
+   - ไม่มีการเปลี่ยนแปลง dependency, package.json (ไม่มีอยู่แล้ว), หรือการติดตั้ง
+     ไลบรารีใหม่
+   - ไม่มีการสร้างฐานข้อมูล, ไม่มีการเชื่อมต่อระบบจริง (production), และไม่มีการ
+     เปิดเผยรหัสผ่านหรือข้อมูลลับใด ๆ
+   - ไม่มีการแก้ไขประวัติการส่งงาน (git history) และไม่มีการ push ไปยัง remote repository
+   - ไฟล์ใหม่เพียงไฟล์เดียวที่สร้างขึ้นคือ Report/00-frontend-full-audit.txt ภายใต้
+     โฟลเดอร์ Report/ ที่สร้างขึ้นใหม่เท่านั้น
+
+2) คำยืนยัน
+   - ยืนยันว่าไม่มีซอร์ซโค้ดหรือไฟล์กำหนดค่าใด ๆ ถูกแก้ไขในระหว่างการตรวจสอบนี้
+
+
+================================================================================
+O. ข้อมูลที่ยังไม่ทราบ (Unknown / Open Items)
+================================================================================
+
+1. รายละเอียดปลายทาง API ที่แน่ชด (base URL, headers, versioning) นอกจากที่ระบุใน
+   BACKEND_HANDOFF.txt ว่าใช้ http://127.0.0.1:3000/api
+2. รายละเอียดเต็มของสคริปต์ inline ใน director.html และ superadmin.html ส่วนที่เกิน
+   200 บรรทัดแรก (ยังไม่ได้อ่านครบถ้วนในครั้งนี้)
+3. โครงสร้างคอลัมน์และชนิดข้อมูลที่แน่ชดของแต่ละตารางใน PostgreSQL (ยังเป็นร่างใน
+   BACKEND_HANDOFF.txt)
+4. แมทริกซ์สิทธิ์ที่ละเอียดว่าบทบาทใดสามารถเข้าถึง endpoint ใดบ้าง
+5. กรอบเวลาการพัฒนาแบ็กเอนด์และแผนการย้ายข้อมูลจาก LocalStorage
+6. ชนิดไฟล์และขนาดสูงสุดที่อนุญาตในระบบปัจจุบัน
+7. ตำแหน่งเก็บไฟล์จริงในแบ็กเอนด์ที่จะสร้าง
+8. ผู้อำนวยการสามารถอนุมัติเอกสารของแผนกใดได้บ้าง (จำกัดแผนกหรือไม่)
+9. มีกระบวนการลงนามดิจิทัลหรือไม่
+10. รายละเอียด endpoint, method, path, request/response schema ที่แน่ชดของทั้ง 22 end-point
+11. ข้อกำหนดด้านความปลอดภัยและการปฏิบัติตามกฎระเบียบของภาครัฐไทยที่ระบบต้องเป็นไปตาม
+12. รายละเอียดของไฟล์ภาพไบนารี (logo.png, img/Ministry.webp) นอกจากชื่อ/ขนาด/ชนิด
+
+================================================================================
+สิ้นสุดรายงาน
+================================================================================

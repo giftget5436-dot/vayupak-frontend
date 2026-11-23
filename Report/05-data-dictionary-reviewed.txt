@@ -1,0 +1,710 @@
+================================================================================
+VAYUPAK — DATA DICTIONARY REVIEWED (พจนานุกรมข้อมูลฉบับทบทวน)
+เวอร์ชัน: 05 (ทบทวนและแก้ไขจาก Report/04-consolidated-data-dictionary.txt)
+วันที่จัดทำ: 2026-11-17
+สถานะ: READ-ONLY — วิเคราะห์และจัดทำเอกสารเท่านั้น
+ข้อจำกัด: ยังไม่อนุญาตให้ออกแบบหรือสร้าง Database Schema, SQL, Migration หรือ API
+          ห้ามแก้ไขรายงาน 00–04 ห้ามอ่านไฟล์ต้นฉบับหรือ Source Code เพิ่มเติม
+หมายเหตุ: รายงานฉบับนี้อ้างอิงเฉพาะ Report/04 และหลักฐานที่อ้างถึงในเอกสารเดิม
+          ไม่ได้ตรวจ Source Code ใหม่ในขั้นตอนนี้
+================================================================================
+
+หมายเหตุการอ่านรายงานนี้
+---------------------
+- ทุกข้อสรุปจำแนกระดับความน่าเชื่อถือดังนี้:
+  CONFIRMED = มีหลักฐานโดยตรงจากรายงานตรวจสอบ (มีอ้างอิงไฟล์:บรรทัด)
+  PARTIAL   = พบข้อมูลบางส่วน แต่ยังไม่ครบถ้วน
+  INFERENCE = เป็นข้อสันนิษฐานจากพฤติกรรมที่รายงานไว้
+  PROPOSED  = เป็นข้อเสนอสำหรับ Backend (ยังไม่มีในโค้ดจริง)
+  UNKNOWN   = ยังไม่มีหลักฐานเพียงพอ ห้ามคาดเดา
+  NOT IMPLEMENTED = รายงานเดิมยืนยันว่าไม่มีการพัฒนาความสามารถนี้ในปัจจุบัน
+- อ้างอิงตำแหน่งเป็น `ไฟล์:บรรทัด`
+- ทุกเนื้อหาเขียนเป็นภาษาไทย
+- ไม่มีการสร้าง ER Diagram, SQL CREATE TABLE หรือ Database Schema ในรายงานนี้
+
+================================================================================
+1. Executive Summary (สรุปผู้บริหาร)
+================================================================================
+
+รายงานนี้จัดทำพจนานุกรมข้อมูลกลาง (Consolidated Data Dictionary) สำหรับระบบ
+Vayupak Frontend โดยรวบรวมข้อมูลจากรายงานตรวจสอบ 4 ฉบับที่มีอยู่แล้ว
+(Report/00–03) ผ่านการทบทวนใน Report/04 เพื่อเตรียมความพร้อมก่อนออกแบบ
+PostgreSQL Database ในขั้นตอนถัดไป
+
+สาระสำคัญที่พบ (แยกข้อเท็จจริงออกจากข้อเสนอ):
+- ระบบปัจจุบันทำงานแบบ client-side simulation ใช้ LocalStorage เป็นที่เก็บข้อมูลหลัก
+  (รวม 7 คีย์ แต่แต่ละหน้าใช้ไม่เท่ากัน ดูรายละเอียดในส่วน 8)
+- มีไฟล์ JSON คงที่ (static resource) หนึ่งไฟล์ที่ถูกเรียกผ่าน fetch คือ
+  assets/data/documents.json (14 เอกสารเมล็ดพันธุ์) แต่ถูกเรียกจากหลายตำแหน่งใน
+  โค้ด (admin.html, director.html, superadmin.html) ไม่ได้หมายถึงมี endpoint API จริง
+  เพียงจุดเดียว
+- API ทั้งหมดใน BACKEND_HANDOff.txt (ประมาณ 18–22 endpoint) ยังเป็นข้อเสนอการออกแบบ
+  ยังไม่ได้พัฒนา
+- อัปโหลดไฟล์ในระบบปัจจุบันใช้ Base64 Data URL ผ่าน FileReader.readAsDataURL เก็บไว้
+  ในฟิลด์ file_data_url ของตัวเอกสาร (ข้อเท็จจริง) ไม่ใช่ multipart/form-data และไม่มี
+  ตารางไฟล์แยกต่างหาก (ข้อเสนอเชิงข้อมูลสำหรับ backend แยกต่างหาก ดูส่วน 6)
+- ไม่มีระบบยืนยันตัวตน (ไม่มีหน้า login, ไม่มี JWT/Bearer token)
+- บทบาทและสิทธิ์ถูกกำหนดไว้ใน superadmin.html DEFAULT_USERS (8 บัญชี, 4 บทบาท, 6 สิทธิ์)
+  การควบคุมสิทธิ์ทำเฉพาะฝั่ง client (ซ่อน/แสดงปุ่ม) เท่านั้น ไม่มี authorization
+  ฝั่ง server จริง
+- สถานะเอกสารที่พบในโค้ด: pending, approved, revision, is_published (boolean),
+  is_pinned (boolean) เป็นสถานะและการกระทำที่สังเกตได้ ไม่ใช่เวิร์กโฟลว์บังคับ
+  ตามลำดับ draft → pending → approved/revision → published
+- เอกสารมีฟิลด์รวม 39 รายการ (นับจากตารางในส่วน 3) ผู้ใช้มี 13 รายการในตาราง
+  (แต่ password_hash เป็น NOT IMPLEMENTED ดังนั้นจำนวนที่พัฒนาจริงคือ 12 รายการ)
+  บันทึกการตรวจสอบมีฟิลด์พื้นฐาน (time/user/action/target/ip/status)
+
+ข้อควรระวังก่อนออกแบบฐานข้อมูล:
+1. addAuditLog() และ previewDocument() ไม่พบนิยามใน admin.html (UNKNOWN)
+   ห้ามระบุว่าทำงานได้ในหน้า Admin หากไม่พบ definition
+2. date และ date_th ทั้งคู่ถูกเก็บเป็นสตริงภาษาไทยในโค้ดจริง date ไม่ได้ยืนยัน
+   ว่าเป็น ISO YYYY-MM-DD (ดูรายละเอียดในส่วน 3.1)
+3. file_data_url เก็บเป็น Base64 ในตัวเอกสาร (ข้อเท็จจริง) การแยกตาราง Attachment
+   ออกจาก Document เป็นข้อเสนอสำหรับ backend เท่านั้น (ข้อเสนอ ดูส่วน 6.3)
+4. หมวดหมู่และแผนกเป็น static HTML hardcoded ใน frontend ไม่มี entity แยกต่างหาก
+   (ข้อเท็จจริง) การจะสร้างเป็น entity ใน backend หรือไม่ยังเป็นข้อตัดสินใจที่รอ
+   การยืนยัน (ข้อเสนอ ดูส่วน 7 และส่วน 12)
+
+================================================================================
+2. ขอบเขตและแหล่งข้อมูล (Scope and Data Sources)
+================================================================================
+
+2.1 รายงานที่อ่าน (อ่านครบทั้ง 4 ไฟล์)
+  1. Report/00-frontend-full-audit.txt — รายงานฉบับสมบูรณ์ (หัวข้อ A–O)
+  2. Report/01-frontend-audit-completion.txt — รายงานทบทวนการส่งมอบแบ็กเอนด์ (หัวข้อ A–L)
+  3. Report/02-admin-page-audit.txt — รายงานตรวจสอบหน้า Admin (หัวข้อ 1–13)
+  4. Report/03-admin-targeted-verification.txt — รายงานตรวจสอบเชิงเป้าหมายหน้า Admin (หัวข้อ 1–6)
+  5. Report/04-consolidated-data-dictionary.txt — รายงานพจนานุกรมข้อมูลรวมฉบับเดิม (ฉบับที่ถูกทบทวนในรายงานนี้)
+
+2.2 ข้อจำกัดของขอบเขต
+  - อ่านเฉพาะรายงาน 4 ไฟล์แรก รวมถึง Report/04 เป็นแหล่งอ้างอิงเท่านั้น
+    ห้ามอ่าน Source Code หรือไฟล์อื่นเพิ่มเติม
+  - รายงานนี้อาศัยเฉพาะ Report/04 และหลักฐานที่อ้างถึงในเอกสารเดิม
+    ไม่ได้ตรวจ Source Code ใหม่ในขั้นตอนนี้
+  - หากชื่อหรือที่อยู่ไฟล์ไม่ตรงกับรายการที่กำหนด ให้ถือว่าไม่พบไฟล์นั้น ห้ามค้นหาไฟล์ทดแทน
+  - ข้อมูลจากหน้า director.html และ superadmin.html มาจาก Report/01 ซึ่งอ่านสคริปต์ inline ครบถ้วนแล้ว
+    (director.html 2,854 บรรทัด, superadmin.html 3,200 บรรทัด)
+  - ข้อมูลจากหน้า admin.html มาจาก Report/02 และ Report/03 (admin.html 3,122 บรรทัด)
+
+2.3 แหล่งข้อมูลหลักที่อ้างอิง
+  - assets/data/documents.json — 14 เอกสารเมล็ดพันธุ์ (seed data)
+  - assets/js/app.js — โลจิกฝั่ง client ของพอร์ทัลสาธารณะ (index.html)
+  - admin.html / admin.php — หน้าบริหารเอกสารของเจ้าหน้าที่ (officer)
+  - director.html / director.php — หน้าอนุมัติของผู้อำนวยการ (director)
+  - superadmin.html / superadmin.php — คอนโซลผู้ดูแลระบบสูงสุด (superadmin)
+  - BACKEND_HANDOff.txt — สเปกแบ็กเอนด์ที่เสนอ (ข้อเสนอ ยังไม่ได้สร้าง)
+  - BACKEND_HANDOff_REVIEW.txt — ชี้แจง REAL vs PROPOSED
+
+================================================================================
+3. Consolidated Document Data Dictionary (พจนานุกรมข้อมูลเอกสารรวม)
+================================================================================
+
+รวบรวมฟิลด์ของ Document Object จากหน้า Admin, Director และ Superadmin
+แยกเป็นหมวดหมู่ชัดเจน แต่ละฟิลด์ระดับความน่าเชื่อถือและหลักฐานอ้างอิง
+
+--------------------------------------------------------------------------------
+3.1 ฟิลด์ข้อมูลหลักของเอกสาร (Core Document Fields)
+--------------------------------------------------------------------------------
+
+| # | Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| 1 | id | รหัสเอกสารเฉพาะ | number | Admin, Director, Superadmin | CONFIRMED | admin.html:2221-2222, director.html:1650, superadmin.html:2410, documents.json:3 |
+| 2 | doc_no | เลขที่หนังสือราชการ | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2141,2233, director.html:1657, superadmin.html:2422, documents.json:4 |
+| 3 | title | ชื่อเรื่องเอกสาร | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2142,2234, director.html:1659, superadmin.html:2424, documents.json:5 |
+| 4 | description | รายละเอียดย่อของเอกสาร | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2171,2235, director.html:1663, superadmin.html:2481, documents.json:21 |
+| 5 | category | หมวดหมู่เอกสาร | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2134,2193,2225, director.html:1658, superadmin.html:2434, documents.json:6 |
+| 6 | department | หน่วยงานเจ้าของเรื่อง | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2175,2207,2240, director.html:1660, superadmin.html:2436, documents.json:8 |
+| 7 | urgency | ระดับความเร่งด่วน | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2176,2208,2241, director.html:1661, superadmin.html:2437, documents.json:10 |
+| 8 | date | วันที่ต้นฉบับ | string | Admin, Director, Superadmin | PARTIAL | admin.html:2239, director.html:1830, superadmin.html:2676, documents.json:7 โค้ดจริงเก็บเป็นสตริงภาษาไทย BACKEND_HANDOff เสนอ ISO 8601 แต่ยังไม่ได้พัฒนา |
+| 9 | date_th | วันที่ในรูปแบบไทย (พุทธศักราช) | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2174,2238, director.html:1629, superadmin.html:2423, documents.json:7 |
+| 10 | language | ภาษาของเอกสาร | string | Superadmin | PARTIAL | superadmin.html:2634 (ใช้ "ภาษาไทย"/"English") BACKEND_HANDOff ระบุ "TH"/"EN" |
+| 11 | period | ข้อความช่วงเวลาของเอกสาร | string | Admin, Superadmin | CONFIRMED | admin.html:2160,2229, superadmin.html:2480, documents.json:13 |
+| 12 | period_start | วันที่เริ่มช่วงเวลา | string | Superadmin, documents.json | PARTIAL | documents.json:14, superadmin.html:2676 ไม่ปรากฏใน DEFAULT_APPROVAL_DOCs ของ director.html |
+| 13 | period_end | วันที่สิ้นสุดช่วงเวลา | string | Superadmin, documents.json | PARTIAL | documents.json:15, superadmin.html:2676 เหมือน period_start |
+| 14 | period_mode | โหมดช่วงเวลา (range/single) | string | Superadmin, documents.json | PARTIAL | documents.json:16, superadmin.html:2678 เหมือน period_start |
+| 15 | link_url | URL เชื่อมโยงเอกสารภายนอก | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2159,2228, director.html:1679, superadmin.html:2441, documents.json |
+| 16 | display_scope | ขอบเขตการแสดงผล (both/category_only) | string | Admin, Superadmin | CONFIRMED | admin.html:2158,2195,2227, superadmin.html:2482,2678 |
+
+--------------------------------------------------------------------------------
+3.2 ฟิลด์สถานะการอนุมัติและเผยแพร่ (Approval & Publish Status Fields)
+--------------------------------------------------------------------------------
+
+| # | Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| 17 | approval_status | สถานะการอนุมัติ | string (pending/approved/revision) | Director, Superadmin | CONFIRMED | director.html:1412-1414 (isValidApprovalStatus), superadmin.html master docs |
+| 18 | requires_approval | ต้องการการอนุมัติหรือไม่ | boolean | Admin | PARTIAL | admin.html:2177,2209,2242 (มีในโค้ด ใช้กำหนดค่าเริ่มต้นของ approval_status) BACKEND_HANDOff:3.1 ข้อ 297-299 (ระบุในสเปก) ไม่ใช่ฟิลด์ควบคุมเวิร์กโฟลว์ standalone |
+| 19 | is_published | เผยแพร่แล้วหรือไม่ | boolean | Admin, Director, Superadmin | CONFIRMED | admin.html:2179,2211,2244, director.html:1788, superadmin.html:2637 |
+| 20 | is_pinned | ปักหมุดเอกสารหรือไม่ | boolean | Admin, Director, Superadmin | CONFIRMED | admin.html:2180,2212,2245, documents.json:11, superadmin.html:2485 |
+| 21 | director_note | หมายเหตุจากผู้อำนวยการ | string | Director | PARTIAL | director.html:1664, 1795, 2286, 2311 มีในโค้ดจริง แต่ไม่มีใน Model 1 ของ BACKEND_HANDOff |
+| 22 | approved_by | ผู้อนุมัติ | string | Director | PARTIAL | director.html:2284-2285, 2310 บันทึกเมื่ออนุมัติ/ส่งกลับเท่านั้น |
+| 23 | approved_at | เวลาอนุมัติ | string | Director | PARTIAL | director.html:2284, 2309 บันทึกเมื่ออนุมัติ/ส่งกลับเท่านั้น |
+| 24 | rejected_by | ผู้ส่งคืนแก้ไข | string | Director | PARTIAL | director.html:2309, 1836 บันทึกเมื่อส่งกลับแก้ไขเท่านั้น |
+| 25 | rejected_at | เวลาส่งคืนแก้ไข | string | Director | PARTIAL | director.html:2309, 1835 บันทึกเมื่อส่งกลับแก้ไขเท่านั้น |
+
+--------------------------------------------------------------------------------
+3.3 ฟิลด์ข้อมูลไฟล์แนบ (File Attachment Fields)
+--------------------------------------------------------------------------------
+
+| # | Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| 26 | file_name | ชื่อไฟล์แนบ | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2182,2246, director.html:1683, superadmin.html:2453, documents.json:17 |
+| 27 | file_size | ขนาดไฟล์แนบ | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2183,2247, director.html:1684, superadmin.html:2454, documents.json:18 เก็บเป็นข้อความ เช่น "3.2 MB" "1.8 MB" "ลิงก์ภายนอก" ไม่ใช่จำนวน Bytes |
+| 28 | file_data_url | ข้อมูลไฟล์ในรูปแบบ Base64 Data URL | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2248, director.html:1710, superadmin.html:2466,2586 เก็บเป็นสตริง Base64 ในตัวเอกสาร ไม่ใช่ path บน server |
+| 29 | file_url | URL สำหรับดาวน์โหลด/เปิดดูไฟล์ | string | Director, Superadmin | CONFIRMED | director.html:1713, superadmin.html:2470,2597 |
+| 30 | doc_type | ชนิดเอกสาร (file/link/both) | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2157,2194,2226, director.html:1675, superadmin.html:2439, documents.json:12 PARTIAL: documents.json ระบุได้ค่า 'both' แต่โค้ด UI จัดการเฉพาะ file/link ใน pratique |
+
+--------------------------------------------------------------------------------
+3.4 ฟิลด์สำหรับการลบและกู้คืน (Soft Delete Fields)
+--------------------------------------------------------------------------------
+
+| # | Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| 31 | deleted_at | เวลาที่ย้ายเข้าถังขยะ | string | Director, Superadmin | PARTIAL | superadmin.html:2737 (ใน trash docs) มีเฉพาะเมื่อย้ายเข้าถังขยะ |
+| 32 | deleted_by | ผู้ที่ย้ายเข้าถังขยะ | string | Director, Superadmin | PARTIAL | superadmin.html:2739 (deleted_by='Super Admin') มีเฉพาะเมื่อย้ายเข้าถังขยะ |
+
+--------------------------------------------------------------------------------
+3.5 ฟิลด์ผู้สร้างและผู้แก้ไข (Audit Trail Fields)
+--------------------------------------------------------------------------------
+
+| # | Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| 33 | created_by | ผู้สร้างเอกสาร | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2251 (ค่าเริ่มต้น 'Wiwanthanee'), director.html:1636, superadmin.html:2455 |
+| 34 | updated_by | ผู้แก้ไขล่าสุด | string | Admin, Director, Superadmin | PARTIAL | admin.html:2216,2252 (ค่าเริ่มต้น 'Wiwanthanee'), superadmin.html:2683 (hardcode 'ดร.วิทวัส พัฒนพงศ์') |
+| 35 | created_at | เวลาสร้างเอกสาร | string | — | UNKNOWN | ไม่พบหลักฐานโดยตรงที่ยืนยันว่าฟิลด์ created_at มีอยู่ในโค้ด documents.json ไม่มีโดยตรง admin.html โหมดสร้างใหม่กำหนด updated_at แต่ไม่มี created_at |
+| 36 | updated_at | เวลาแก้ไขล่าสุด | string | Admin, Superadmin | PARTIAL | admin.html:2215,2253 (ค่าเป็น docDate ซึ่งเป็นสตริงภาษาไทย) superadmin.html:2682 (สตริงภาษาไทย) ไม่ใช่ timestamp รูปแบบมาตรฐาน |
+
+--------------------------------------------------------------------------------
+3.6 ฟิลด์สำหรับการแสดงผล (Display Fields)
+--------------------------------------------------------------------------------
+
+| # | Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| 37 | views | จำนวนครั้งที่เข้าชม | number | Admin, Superadmin | CONFIRMED | admin.html:2249 (views:1), superadmin.html:2348, documents.json:19 |
+| 38 | downloads | จำนวนครั้งที่ดาวน์โหลด | number | Admin, Superadmin | CONFIRMED | admin.html:2250 (downloads:0), superadmin.html:2349, documents.json:20 |
+
+--------------------------------------------------------------------------------
+3.7 ฟิลด์เพิ่มเติมที่พบในระบบซิงก์ (ไม่ใช่ฟิลด์หลักใน Document Object)
+--------------------------------------------------------------------------------
+
+| # | Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| 39 | category_label | ป้ายชื่อหมวดหมู่สำหรับแสดงผล | string | Admin (sync to director_docs), Director, Superadmin | PARTIAL | admin.html:2268 (เฉพาะในการซิงก์ไปยัง vayupak_director_docs) director.html:1810, superadmin.html:2665 มีในโค้ดจริง แต่ไม่มีใน documents.json seed data |
+
+--------------------------------------------------------------------------------
+3.8 สรุปจำนวนฟิลด์เอกสาร
+--------------------------------------------------------------------------------
+
+- ฟิลด์ทั้งหมดในตาราง: 39 รายการ
+- ฟิลด์ที่มีสถานะ CONFIRMED: 18 รายการ (id, doc_no, title, description, category, department, urgency, date_th, period, link_url, display_scope, approval_status, is_published, is_pinned, created_by, file_name, file_size, file_data_url, file_url, doc_type, views, downloads) — นับได้ 21 รายการจากตารางด้านบน
+  (แก้ไข: นับจริงจากตาราง = 21 รายการที่ CONFIRMED)
+- ฟิลด์ที่มีสถานะ PARTIAL: 10 รายการ (date, language, period_start, period_end, period_mode, requires_approval, director_note, approved_by, approved_at, rejected_by, rejected_at, updated_by) — นับได้ 12 รายการ
+- ฟิลด์ที่มีสถานะ UNKNOWN: 1 รายการ (created_at)
+- ฟิลด์ที่มีสถานะ PARTIAL ใน soft delete: 2 รายการ (deleted_at, deleted_by)
+
+หมายเหตุ: การนับจำนวนฟิลด์อาจคลาดเคลื่อนได้ขึ้นกับการจำแนกฟิลด์ย่อยในตารางเดียวกัน (เช่น file_size มีหมายเหตุเพิ่มเติม แต่ถือเป็นฟิลด์เดียว)
+
+--------------------------------------------------------------------------------
+3.9 Field ที่ Required ตามการตรวจสอบจริงในโค้ด
+--------------------------------------------------------------------------------
+
+- category: ต้องไม่ว่าง (admin.html:2135-2139 alert 'กรุณาเลือกหมวดหมู่ของเอกสาร') — CONFIRMED
+- title: ต้องไม่ว่าง (admin.html:2149-2153 alert 'กรุณาระบุชื่อเอกสาร') — CONFIRMED
+- link_url: ต้องไม่ว่าง ถ้า doc_type เป็น 'link' หรือ 'both' (admin.html:2165-2169) — CONFIRMED (แบบมีเงื่อนไข)
+- Field อื่น ๆ ที่ไม่มีการ alert validate: ไม่สามารถยืนยันว่า required ตาม HTML หรือไม่ — UNKNOWN
+
+--------------------------------------------------------------------------------
+3.10 ความแตกต่างระหว่างโหมดสร้างใหม่และแก้ไข (Admin)
+--------------------------------------------------------------------------------
+
+โหมดสร้างใหม่ (newDoc, admin.html:2223-2254) กำหนดฟิลด์ครบถ้วนรวมถึง:
+file_data_url, views, downloads, created_by, updated_by, updated_at, date
+
+โหมดแก้ไข (admin.html:2191-2217) ใช้ spread ...documents[idx] แล้วทับฟิลด์ที่ระบุ
+จึงไม่รวมฟิลด์ต่อไปนี้ (ค่าเดิมคงอยู่): file_data_url, views, downloads, created_by, date
+โหมดแก้ไขอัปเดต updated_by เป็น 'Wiwanthanee' และ updated_at เป็น docDate (admin.html:2215-2216)
+
+หมายเหตุเพิ่มเติม: โหมดสร้างใหม่ไม่ได้กำหนด created_at (ไม่พบในรายการฟิลด์ที่ตั้งค่าใน admin.html:2223-2254)
+
+================================================================================
+4. User Data Dictionary (พจนานุกรมข้อมูลผู้ใช้)
+================================================================================
+
+รวบรวมฟิลด์ผู้ใช้ที่พบจริงจากรายงาน 00–03
+
+--------------------------------------------------------------------------------
+4.1 ตารางฟิลด์ผู้ใช้ (แยกฟิลด์ใน DEFAULT_USERS ออกจากฟิลด์ที่ยังไม่พัฒนา)
+--------------------------------------------------------------------------------
+
+| # | Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|---|
+| 1 | id | รหัสผู้ใช้ | string | Superadmin | CONFIRMED | superadmin.html:1598 (USR-001), 2181 (สร้างใหม่) |
+| 2 | username | ชื่อผู้ใช้เข้าสู่ระบบ | string | Superadmin | CONFIRMED | superadmin.html:1599, 2190 |
+| 3 | password_hash | รหัสผ่านแฮช | — | ไม่มีหน้าใดใช้จริง | NOT IMPLEMENTED | ไม่มีการจัดการรหัสผ่านในโค้ด (ไม่มีหน้า login) |
+| 4 | name | ชื่อ-นามสกุลจริง | string | Superadmin | CONFIRMED | superadmin.html:1600, 2182 |
+| 5 | position | ตำแหน่งงาน | string | Superadmin | CONFIRMED | superadmin.html:1601, 2183 |
+| 6 | department | สำนัก/กองที่สังกัด | string | Superadmin | CONFIRMED | superadmin.html:1603, 2185 |
+| 7 | email | อีเมล | string | Superadmin | CONFIRMED | superadmin.html:1602, 2184 |
+| 8 | phone | เบอร์โทรภายใน | string | Superadmin | CONFIRMED | superadmin.html:1604, 2186 |
+| 9 | role | บทบาทผู้ใช้ | string | Admin, Director, Superadmin | CONFIRMED | superadmin.html:1604, 2189 admin.html:2937 (role:'admin') |
+| 10 | roleName | ชื่อบทบาทภาษาไทย | string | Admin, Superadmin | CONFIRMED | superadmin.html:1605, 2191 admin.html:2937 (roleName:'เจ้าหน้าที่สารบรรณ') |
+| 11 | permissions | อาร์เรย์ของสิทธิ์ | array of string | Superadmin | CONFIRMED | superadmin.html:1606, 2146-2151 (create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit) |
+| 12 | status | สถานะบัญชี | string (active/suspended) | Superadmin | CONFIRMED | superadmin.html:1607, 2192 |
+| 13 | lastLogin | เวลาเข้าสู่ระบบล่าสุด | string | Superadmin | CONFIRMED | superadmin.html:1608, 2193 |
+
+สรุปจำนวนฟิลด์ผู้ใช้:
+- ฟิลด์ทั้งหมดในตาราง: 13 รายการ
+- ฟิลด์ที่อยู่ใน DEFAULT_USERS seed data: 12 รายการ (ทุกยกเว้น password_hash)
+- ฟิลด์ที่ NOT IMPLEMENTED: 1 รายการ (password_hash)
+
+--------------------------------------------------------------------------------
+4.2 บทบาทและสิทธิ์ (Roles & Permissions)
+--------------------------------------------------------------------------------
+
+| บทบาท | สิทธิ์ | หลักฐาน | หมายเหตุ |
+|---|---|---|---|
+| superadmin | create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit | superadmin.html:1606 (USR-001), 1671 (USR-006) | เป็นข้อมูลใน DEFAULT_USSES seed data เท่านั้น |
+| director | create_doc, approve_doc, view_audit | superadmin.html:1619 (USR-002), 1658 (USR-005) | เป็นข้อมูลใน DEFAULT_USERS seed data เท่านั้น |
+| officer | create_doc | superadmin.html:1632 (USR-003), 1645 (USR-004), 1684 (USR-007) | เป็นข้อมูลใน DEFAULT_USERS seed data เท่านั้น |
+| viewer | (ไม่มีสิทธิ์) | superadmin.html:1697 (USR-008) | เป็นข้อมูลใน DEFAULT_USERS seed data เท่านั้น |
+| admin (หน้า Admin) | (ไม่มีการกำหนดสิทธิ์เป็นอาร์เรย์) | admin.html:2937 (role:'admin', roleName:'เจ้าหน้าที่สารบรรณ') | role 'admin' ในหน้า Admin เป็น hardcoded แยกจาก 4 บทบาทใน DEFAULT_USERS |
+
+ข้อควรระวัง: การที่ superadmin.html มีหน้าจัดการผู้ใช้ บทบาท สิทธิ์ ไม่ได้หมายถึงมี
+authorization ฝั่ง server จริง การควบคุมทั้งหมดทำเฉพาะฝั่ง client (ซ่อน/แสดงปุ่ม) เท่านั้น
+ไม่มีการตรวจสอบสิทธิ์กับเซิร์ฟเวอร์ — CONFIRMED
+
+--------------------------------------------------------------------------------
+4.3 ผู้ใช้ตัวอย่างในระบบ (DEFAULT_USERS)
+--------------------------------------------------------------------------------
+
+| USR | ชื่อ | บทบาท | สิทธิ์ | สถานะ | หลักฐาน |
+|---|---|---|---|---|---|
+| USR-001 | ดร.วิทวัส พัฒนพงศ์ | superadmin | ครบทั้ง 6 | active | superadmin.html:1596-1701 |
+| USR-002 | นายปริญญา ศิริวัฒน์ | director | create_doc, approve_doc, view_audit | active | superadmin.html:1596-1701 |
+| USR-003 | น.ส. วิวรรธนี ประเสริฐสุข | officer | create_doc | active | superadmin.html:1596-1701 |
+| USR-004 | นายหัชนก ภัทรพล | officer | create_doc | active | superadmin.html:1596-1701 |
+| USR-005 | นางกนกพร สุวรรณฉัตร | director | create_doc, approve_doc, view_audit | active | superadmin.html:1596-1701 |
+| USR-006 | นายชวลิต ธนกิจอนันต์ | superadmin | ครบทั้ง 6 | active | superadmin.html:1596-1701 |
+| USR-007 | นายธีระศักดิ์ วงศ์มณี | officer | create_doc | active | superadmin.html:1596-1701 |
+| USR-008 | นายธนวัฒน์ รุ่งโรจน์ | viewer | (ว่าง) | suspended | superadmin.html:1596-1701 |
+
+หมายเหตุ: ชื่อ อีเมล เบอร์โทร หรือบัญชีตัวอย่างข้างต้น เป็นข้อมูลตัวอย่างใน DEFAULT_USERS seed data
+ห้ามนำมาใช้เป็นข้อมูลจริงของระบบใหม่ (Report/03 ข้อ 6.2 และข้อกำหนดของงานนี้)
+
+--------------------------------------------------------------------------------
+4.4 ผู้ใช้ในหน้า Admin (hardcoded)
+--------------------------------------------------------------------------------
+
+- ชื่อผู้ใช้: 'Wiwanthanee' (ค้นหาโดย name === 'Wiwanthanee') — admin.html:2911-2912, 2948
+- บทบาท: role: 'admin', roleName: 'เจ้าหน้าที่สารบรรณ', status: 'active' — admin.html:2937
+- ไม่มีหน้า login, ไม่มี JWT/token, ไม่มีการตรวจสอบสิทธิ์จริงกับเซิร์ฟเวอร์ — CONFIRMED
+- การควบคุมสิทธิ์ทำเฉพาะฝั่ง client (ซ่อน/แสดงปุ่ม) เท่านั้น — CONFIRMED
+- role 'admin' ในหน้า Admin แยกจาก 4 บทบาทใน DEFAULT_USERS (superadmin, director, officer, viewer) — CONFIRMED
+
+================================================================================
+5. Audit Log Data Dictionary (พจนานุกรมข้อมูลบันทึกการตรวจสอบ)
+================================================================================
+
+--------------------------------------------------------------------------------
+5.1 โครงสร้าง Audit Log ที่พบจากรายงาน
+--------------------------------------------------------------------------------
+
+แหล่งเก็บ: localStorage คีย์ 'vayupak_audit_logs' — CONFIRMED
+- director.html:2727, superadmin.html:1780 (อ่าน/เขียน)
+- admin.html:2979 (อ่านอย่างเดียวใน renderActivityHistory)
+
+รูปแบบการอ่าน/เขียน: JSON.parse(localStorage.getItem('vayupak_audit_logs') || '[]') / JSON.stringify — CONFIRMED
+
+--------------------------------------------------------------------------------
+5.2 ฟิลด์ Audit Log
+--------------------------------------------------------------------------------
+
+| Field | ความหมาย | Data Type ที่พบ | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|
+| id | รหัสบันทึก | — | UNKNOWN | ไม่พบการกำหนด id ในโค้ดที่อ่าน |
+| timestamp/เวลา | เวลาที่เกิดเหตุการณ์ | string | PARTIAL | superadmin.html:1794-1801 (DEFAULT_AUDIT_LOGS) มีโครงสร้างเวลา แต่รูปแบบไม่ชัดเจน |
+| user/ชื่อผู้ใช้ | ผู้กระทำ | string | PARTIAL | superadmin.html:1796 hardcode user='ดร.วิทวัส พัฒนพงศ์' (ไม่ใช่ข้อมูลจาก request จริง) |
+| action/การกระทำ | การกระทำที่ทำ | string | CONFIRMED | superadmin.html:1793 (addAuditLog action, target) director.html:2723 (addDirectorAuditLog) |
+| target/เป้าหมาย | รายการที่ถูกกระทำ | string | CONFIRMED | superadmin.html:1793 (target parameter) |
+| ip/ไอพีแอดเดรส | IP ของผู้กระทำ | string | PARTIAL | superadmin.html:1797 hardcode ip='10.240.12.88 (ภายใน)' (ไม่ใช่ IP จาก request จริง) |
+| status/สถานะ | สถานะของบันทึก | string | PARTIAL | superadmin.html:1794-1801 (DEFAULT_AUDIT_LOGS) มีฟิลด์ status |
+
+--------------------------------------------------------------------------------
+5.3 ฟังก์ชันบันทึก Audit Log (แยกตามหน้า)
+--------------------------------------------------------------------------------
+
+| ฟังก์ชัน | ไฟล์:บรรทัด | รายละเอียด | สถานะ |
+|---|---|---|---|
+| addAuditLog(action, target) | superadmin.html:1793-1805 | เขียนบันทึกลง 'vayupak_audit_logs' hardcode user='ดร.วิทวัส พัฒนพงศ์', ip='10.240.12.88 (ภายใน)' เก็บสูงสุด 200 รายการ | CONFIRMED (มีนิยามใน superadmin.html เท่านั้น) |
+| addDirectorAuditLog(action, detail) | director.html:2723-2731 | เขียนบันทึกแยกสำหรับ ผอ. เก็บสูงสุด 200 รายการ | CONFIRMED (มีนิยามใน director.html เท่านั้น) |
+| addAuditLog() | admin.html:2855,2865,2966,3094,3111 | ถูกเรียกใช้ที่หลายตำแหน่ง แต่ **ไม่พบนิยาม function addAuditLog ใน admin.html** | UNKNOWN (นิยามไม่พบใน admin.html ห้ามระบุว่าทำงานได้) |
+
+--------------------------------------------------------------------------------
+5.4 การกระทำ (actions) ที่สังเกตได้
+--------------------------------------------------------------------------------
+
+จาก Report/02 ส่วน 10: 'เพิ่มเอกสาร', 'สร้างเอกสาร', 'แก้ไขเอกสาร', 'แก้ไขโปรไฟล์',
+'ลบเอกสาร', 'กู้คืนเอกสาร', 'ลบถาวร', 'อนุมัติเอกสาร'
+
+--------------------------------------------------------------------------------
+5.5 ฟิลด์ที่ยืนยันจากโค้ด vs ข้อเสนอใน Backend Handoff vs UNKNOWN
+--------------------------------------------------------------------------------
+
+| ฟิลด์ | ยืนยันจากโค้ด | ข้อเสนอใน BACKEND_HANDOff | UNKNOWN |
+|---|---|---|---|
+| id | — | มี (PK) | — |
+| timestamp/เวลา | PARTIAL (superadmin.html:1794-1801) | มี (created_at) | รูปแบบเวลาที่แน่ชัด |
+| user/ชื่อผู้ใช้ | PARTIAL (hardcode ใน superadmin.html) | มี (user_id FK users) | ผู้ใช้จริงจาก request |
+| action/การกระทำ | CONFIRMED | มี (action) | — |
+| target/เป้าหมาย | CONFIRMED | มี (target) | — |
+| ip/ไอพีแอดเดรส | PARTIAL (hardcode '10.240.12.88') | มี (ip) | IP จริงจาก request |
+| status/สถานะ | PARTIAL (DEFAULT_AUDIT_LOGS) | มี (status) | — |
+| user_id (FK users) | — | มี | UNKNOWN (ไม่พบในโค้ดปัจจุบัน) |
+| doc_id (FK documents) | — | มี | UNKNOWN (ไม่พบในโค้ดปัจจุบัน) |
+| user-agent | — | มี (ข้อเสนอ backend) | UNKNOWN |
+| รายละเอียดการเปลี่ยนแปลง | — | มี (ข้อเสนอ backend) | UNKNOWN |
+
+หมายเหตุ: ข้อมูล hardcode (user='ดร.วิทวัส พัฒนพงศ์', ip='10.240.12.88 (ภายใน)')
+ไม่สะท้อนตัวตนจริงของผู้ใช้จาก request — CONFIRMED (superadmin.html:1795–1800)
+
+================================================================================
+6. File Attachment Data Dictionary (พจนานุกรมข้อมูลไฟล์แนบ)
+================================================================================
+
+--------------------------------------------------------------------------------
+6.1 ฟิลด์ข้อมูลไฟล์แนบ
+--------------------------------------------------------------------------------
+
+| Field | ความหมาย | Data Type ที่พบ | ใช้ในหน้าใด | สถานะหลักฐาน | หมายเหตุ |
+|---|---|---|---|---|---|
+| file_name | ชื่อไฟล์แนบ | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2182,2246, director.html:1683, superadmin.html:2453, documents.json:17 |
+| file_size | ขนาดไฟล์แนบ | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2183,2247, director.html:1684, superadmin.html:2454, documents.json:18 เก็บเป็นข้อความ เช่น "3.2 MB" "1.8 MB" "ลิงก์ภายนอก" ไม่ใช่จำนวน Bytes |
+| file_data_url | ข้อมูลไฟล์ในรูปแบบ Base64 Data URL | string | Admin, Director, Superadmin | CONFIRMED | admin.html:2248, director.html:1710, superadmin.html:2466,2586 เก็บเป็นสตริง Base64 ในตัวเอกสาร ไม่ใช่ path บน server |
+| file_url | URL สำหรับดาวน์โหลด/เปิดดู | string | Director, Superadmin | CONFIRMED | director.html:1713, superadmin.html:2470,2597 |
+
+--------------------------------------------------------------------------------
+6.2 การจัดการไฟล์ในระบบปัจจุบัน (ข้อเท็จจริง)
+--------------------------------------------------------------------------------
+
+- อัปโหลดไฟล์ใช้ FileReader.readAsDataURL() แปลงเป็น Base64 Data URL เก็บใน file_data_url — CONFIRMED (admin.html:2097 handleFullFileSelect)
+- ไม่มีการใช้ multipart/form-data หรือการอัปโหลดไฟล์จริงไปยังเซิร์ฟเวอร์ — CONFIRMED (admin.html ส่วน 7, Report/01 ส่วน G.5)
+- เปิดตัวอย่างเอกสารผ่าน iframe (สำหรับ PDF) ใช้ doc.file_data_url เป็น iframe.src — CONFIRMED (superadmin.html:2590, director.html:2190)
+- ปุ่มดาวน์โหลดมีในมอลรายละเอียดเอกสาร — CONFIRMED (superadmin.html:2464-2478, director.html:1707-1721)
+- ชนิดไฟล์ที่ยอมรับ (accept): .pdf, .doc, .docx — CONFIRMED (admin.html ส่วน 7)
+- ขนาดไฟล์สูงสุดที่ระบุใน UI: 50 MB — เป็นข้อความในหน้าเว็บ (หากมี) **ไม่มีหลักฐานยืนยันว่ามีการบังคับจำกัดขนาดจริงในโค้ด** — NOT IMPLEMENTED (สำหรับการบังคับใช้จริง)
+
+--------------------------------------------------------------------------------
+6.3 การแยก Metadata ของไฟล์ออกจาก Document (ข้อเสนอเชิงข้อมูล สำหรับ backend เท่านั้น)
+--------------------------------------------------------------------------------
+
+ระบบปัจจุบันเก็บข้อมูลไฟล์ทั้งหมด (file_name, file_size, file_data_url) เป็นฟิลด์ภายใน Document Object
+ไม่มีตารางไฟล์แยกต่างหาก — CONFIRMED (Report/01 ส่วน G.9 attachments: NOT IMPLEMENTED)
+
+แนวทางเชิงข้อมูลสำหรับ Backend (PROPOSED — ยังไม่ต้องกำหนดตารางจริง):
+1. แยก Metadata ของไฟล์ (file_name, file_size, file_url, uploaded_at, uploaded_by) ออกจาก Document
+2. เก็บไฟล์จริงใน object storage หรือ filesystem แยกต่างหาก เก็บเฉพาะ URL ในฐานข้อมูล
+3. เอกสารหนึ่งรายการสามารถอ้างอิงไฟล์ได้หนึ่งไฟล์ หรือหลายไฟล์ (ขึ้นกับความต้องการทางธุรกิจ)
+4. doc_type = file/link/both ควรสะท้อนว่าเอกสารมีเฉพาะไฟล์, เฉพาะลิงก์, หรือทั้งสองอย่าง
+
+ข้อควรระวัง: file_data_url เป็น Base64 Data URL ไม่ใช่ File Path ห้ามสมมติว่าไฟล์เดิมมีอยู่บน Backend Server — CONFIRMED
+การแยกตาราง Attachment ในส่วนนี้เป็นข้อเสนอสำหรับ backend เท่านั้น ไม่ใช่ข้อเท็จจริงในระบบปัจจุบัน
+
+================================================================================
+7. Categories และ Departments (หมวดหมู่และแผนก)
+================================================================================
+
+--------------------------------------------------------------------------------
+7.1 การจำแนกประเภทข้อมูล
+--------------------------------------------------------------------------------
+
+| ประเภท | รายละเอียด | หลักฐาน | สถานะ |
+|---|---|---|---|
+| ข้อมูลที่เป็น Static HTML (frontend) | หมวดหมู่ 4 รายการ (ประกาศ/คำสั่ง, แต่งตั้งคณะกรรมการ, ฝึกอบรม/สัมมนา, หนังสือเวียนทั่วไป) แสดงเป็น card ใน section id="view-categories" | admin.html:1081-1169 | CONFIRMED |
+| ข้อมูลที่เป็น Static HTML (frontend) | แผนก 5 รายการ (สป.กค., กองคลัง, สบร., สศค., กรมบัญชีกลาง) แสดงเป็น list ใน section id="view-departments" | admin.html:1174-1239 | CONFIRMED |
+| String ใน Document Object | category (สตริงชื่อหมวดหมู่ เช่น 'ประกาศ/คำสั่ง') เก็บใน Document Object | admin.html:2193,2225 | CONFIRMED |
+| String ใน Document Object | department (สตริงชื่อแผนก เช่น 'สำนักงานปลัดกระทรวงการคลัง') เก็บใน Document Object | admin.html:2207,2240 | CONFIRMED |
+| Entity แยกจริงใน frontend | ไม่มี (ไม่มี state array, ไม่มี localStorage key สำหรับ categories/departments) | admin.html: ไม่พบ const/let/var categories/departments ไม่พบ vayupak_categories/vayupak_departments | CONFIRMED (ไม่มี entity แยกใน frontend) |
+| ข้อเสนอใน Backend Handoff | ตาราง departments (id, name, code), ตาราง categories (id, name_th, name_en, department_id FK) | BACKEND_HANDOff.txt (ข้อเสนอ ยังไม่ได้สร้าง) | PROPOSED (ยังไม่ได้ตัดสินใจว่าจะสร้างหรือไม่) |
+
+--------------------------------------------------------------------------------
+7.2 การจัดการหมวดหมู่และแผนกในหน้า Admin
+--------------------------------------------------------------------------------
+
+หมวดหมู่ (Categories):
+- ปุ่ม "เพิ่มหมวดหมู่ใหม่" เรียก showToast('จำลอง: เพิ่มหมวดหมู่ใหม่') เท่านั้น ไม่มีฟังก์ชันจริง — CONFIRMED (admin.html:1087-1089)
+- ปุ่มแก้ไข/ลบไม่มี attribute onclick จึงไม่ทำงาน — CONFIRMED (admin.html:1106-1108, 1125-1127, 1144-1146, 1163-1165)
+- ไม่มีฟังก์ชัน addCategory/editCategory/deleteCategory — CONFIRMED
+- ไม่มีการตรวจสอบชื่อซ้ำ — CONFIRMED
+
+แผนก (Departments):
+- ปุ่ม "เพิ่มหน่วยงานใหม่" เรียก showToast('จำลอง: เพิ่มหน่วยงานใหม่') เท่านั้น ไม่มีฟังก์ชันจริง — CONFIRMED (admin.html:1180-1182)
+- ไม่มีปุ่มหรือฟังก์ชันแก้ไข/ลบหน่วยงาน — CONFIRMED (admin.html:1174-1239)
+- ไม่มีการตรวจสอบข้อมูลซ้ำ — CONFIRMED
+
+--------------------------------------------------------------------------------
+7.3 การอ้างอิงใน Document Object
+--------------------------------------------------------------------------------
+
+- Document Object อ้างอิงแผนกด้วยชื่อ (สตริง) ในฟิลด์ department ไม่มี department_id — CONFIRMED (admin.html:2207,2240)
+- Document Object อ้างอิงหมวดหมู่ด้วยชื่อ (สตริง) ในฟิลด์ category ไม่มี category_id — CONFIRMED (admin.html:2193,2225)
+- การเปลี่ยนชื่อแผนก/หมวดหมู่จะไม่สะท้อนไปยังเอกสารเดิม เนื่องจากเก็บเป็นสตริง ไม่ใช้อ้างอิงโดย ID — INFERENCE
+- category_label (สตริง) ใช้เฉพาะในการซิงก์ไปยัง vayupak_director_docs ไม่ใช่ฟิลด์ใน Document Object หลัก — CONFIRMED (admin.html:2268)
+
+--------------------------------------------------------------------------------
+7.4 ข้อควรระวัง
+--------------------------------------------------------------------------------
+
+ห้ามสรุปว่าต้องสร้าง CRUD API สำหรับหมวดหมู่/แผนกเพียงเพราะมีแท็บแสดงผลอยู่ในหน้าเว็บ — ตามข้อกำหนดของงานนี้
+การมีแท็บแสดงผลแบบ static HTML ไม่ได้หมายความว่ามี entity แยกต่างหากในระบบ — CONFIRMED
+การจะสร้าง departments/categories เป็น entity แยกใน backend หรือเก็บเป็นสตริงต่อไป ยังเป็นข้อตัดสินใจที่รอการยืนยัน — PROPOSED
+
+================================================================================
+8. LocalStorage Inventory (สมุดบัญชี LocalStorage)
+================================================================================
+
+รวบรวม LocalStorage Keys ทั้งหมดจากรายงาน 00–03 จัดกลุ่มตามวัตถุประสงค์
+
+--------------------------------------------------------------------------------
+8.1 ตาราง LocalStorage Keys ทั้งหมด (7 คีย์)
+--------------------------------------------------------------------------------
+
+| คีย์ LocalStorage | กลุ่ม | ความหมาย | อ่าน/เขียนในไฟล์ใด บรรทัดใด | ประเภทข้อมูล |
+|---|---|---|---|---|
+| vayupak_admin_docs | Documents | คลังเอกสารหลักที่เผยแพร่และจัดการ | admin.html:1474,1510,3086,3088; director.html:1425,1863; superadmin.html:2275,2610,2744 | รายการเอกสาร (array of document objects) |
+| vayupak_director_docs | Documents | เอกสารในคิวพิจารณาของผู้อำนวยการ | admin.html:2260,2289; director.html:1425,1863; superadmin.html:2689,2748 | รายการเอกสารรออนุมัติ (array) |
+| vayupak_trash_docs | Trash | เอกสารในถังขยะ (soft delete) | admin.html:2848,2873,3020,3078,3091,3101,3109; director.html:2773,2828,2830; superadmin.html:2738,2744,3131,3145,3170,3188 | รายการเอกสารที่ลบแล้ว (array) |
+| vayupak_users | Users | ข้อมูลผู้ใช้งาน สิทธิ์ และสถานะ | admin.html:2910,2947,2964; director.html:1482,2684,2700; superadmin.html:1762,1776,2129,2231,2302 | รายการผู้ใช้ (array of user objects) |
+| vayupak_audit_logs | Audit Logs | ประวัติการปฏิบัติงาน (Audit Trail) | admin.html:2979 (อ่านอย่างเดียว); director.html:2727,2729; superadmin.html:1780,1789,1803 | รายการบันทึกกิจกรรม (array) |
+| vayupak_starred | Bookmarks / Starred | รายการเอกสารที่ผู้ใช้ติดดาว | assets/js/app.js (เฉพาะพอร์ทัลสาธารณะ index.html) | รายการรหัสเอกสารที่ถูกใจ (array) |
+| preferred_font_size | Preferences | การตั้งค่าขนาดตัวอักษรหน้าเว็บ | assets/js/app.js (เฉพาะพอร์ทัลสาธารณะ index.html) | ค่าขนาดตัวอักษร (sm/md/lg) |
+
+--------------------------------------------------------------------------------
+8.2 การจัดกลุ่มตามวัตถุประสงค์
+--------------------------------------------------------------------------------
+
+กลุ่ม Documents (ข้อมูลหลัก):
+- vayupak_admin_docs — แหล่งข้อมูลเอกสารหลักของระบบ
+- vayupak_director_docs — คิวขออนุมัติของผู้อำนวยการ (เชื่อมโยงกับเอกสารหลัก)
+- vayupak_trash_docs — เอกสารที่ลบแบบนิ่ม (soft delete) เชื่อมโยงกับเอกสารหลัก
+
+กลุ่ม Users (ข้อมูลหลัก):
+- vayupak_users — ข้อมูลผู้ใช้ บทบาท สิทธิ์ สถานะ
+
+กลุ่ม Audit Logs (ข้อมูลแสดงประวัติ):
+- vayupak_audit_logs — บันทึกการกระทำของผู้ใช้ในระบบ
+
+กลุ่ม Bookmarks / Starred (ข้อมูลแสดงผลฝั่ง client):
+- vayupak_starred — เฉพาะพอร์ทัลสาธารณะ (index.html ผ่าน app.js) ไม่ใช้ในหน้า admin/director/superadmin
+
+กลุ่ม Preferences (UI Preference):
+- preferred_font_size — เฉพาะพอร์ทัลสาธารณะ (index.html ผ่าน app.js) การตั้งค่าขนาดตัวอักษร
+
+--------------------------------------------------------------------------------
+8.3 จำนวน Keys ทั้งหมด vs จำนวน Keys ที่แต่ละหน้าใช้งาน
+--------------------------------------------------------------------------------
+
+- LocalStorage Keys ทั้งหมดในระบบ: 7 คีย์
+- หน้า Admin (admin.html): ใช้ 5 คีย์ (vayupak_admin_docs, vayupak_director_docs, vayupak_trash_docs, vayupak_users, vayupak_audit_logs) ไม่มี vayupak_starred และ preferred_font_size
+- หน้า Director (director.html): ใช้ 7 คีย์ (ทั้งหมด)
+- หน้า Superadmin (superadmin.html): ใช้ 7 คีย์ (ทั้งหมด)
+- พอร์ทัลสาธารณะ (index.html ผ่าน app.js): ใช้ vayupak_starred และ preferred_font_size
+
+--------------------------------------------------------------------------------
+8.4 หมายเหตุสำคัญ
+--------------------------------------------------------------------------------
+
+- รูปแบบการอ่าน/เขียน: JSON.parse(localStorage.getItem('คีย์') || '[]') / JSON.stringify — CONFIRMED
+- ห้ามนำ LocalStorage Keys ไปแปลงเป็นชื่อตาราง PostgreSQL โดยตรง — ตามข้อกำหนดของงานนี้
+- ข้อมูลทั้งหมดอาศัยเฉพาะเบราว์เซอร์เครื่องนั้น ถ้าเคลียร์ LocalStorage ข้อมูลจะหายทั้งหมด — INFERENCE
+
+================================================================================
+9. เปรียบเทียบ Admin / Director / Superadmin
+================================================================================
+
+| ประเด็น | Admin | Director | Superadmin | ข้อสังเกต |
+|---|---|---|---|---|
+| Document Fields | ~30 ฟิลด์จาก submitCreateDocForm (สร้าง/แก้ไขเอกสาร) | ~20+ ฟิลด์จาก DEFAULT_APPROVAL_DOCs + ฟอร์มแก้ไขของ ผอ. | ฟิลด์ครบจากฟอร์มแก้ไขเอกสาร + ตารางเอกสารหลัก | Admin เน้นสร้าง/แก้ไข Director เน้นเวิร์กโฟลว์อนุมัติ Superadmin เน้นจัดการเต็มรูปแบบ |
+| Approval Status | requires_approval, approval_status (pending/approved) | pending/approved/revision พร้อมตรรกะ inferApprovalStatus | เช่นเดียวกัน (ผ่านตารางเอกสารหลัก) | Director มีเวิร์กโฟลว์อนุมัติ/ส่งกลับแก้ไขเต็มรูปแบบ |
+| Published Status | is_published (ผ่าน togglePublish บรรทัด 2704) | is_published ถูกตั้งเมื่ออนุมัติ/ส่งกลับ | is_published ในตารางเอกสารหลัก | ทุกหน้าใช้ is_published ร่วมกัน |
+| togglePublish ตรวจ approval_status หรือไม่ | **ไม่ตรวจ** (Report/03 ยืนยันว่า togglePublish() ไม่ตรวจ approval_status ก่อนเปลี่ยน is_published และไม่เขียน audit log) | — | — | ข้อสังเกตสำคัญจาก Report/03 |
+| Deleted Status | deleted_at/deleted_by (soft-delete เข้าถังขยะ) | เช่นเดียวกัน (ถังขยะของ ผอ.) | เช่นเดียวกัน + superRecoverAll/superEmptyTrash | ทุกหน้ารองรับ soft-delete |
+| User Fields | role:'admin', roleName:'เจ้าหน้าที่สารบรรณ' (hardcoded ผู้ใช้เดียว 'Wiwanthanee') | role:'director' (ผู้ใช้ 'นายปริญญา ศิริวัฒน์') | superadmin/director/officer/viewer พร้อม DEFAULT_USERS 8 บัญชี | เฉพาะ Superadmin ที่จัดการผู้ใช้ บทบาท สิทธิ์ได้เต็มรูปแบบ (ฝั่ง client เท่านั้น) |
+| Audit Log | addAuditLog() เรียกใช้แต่ไม่มีนิยามใน admin.html (UNKNOWN) | addDirectorAuditLog() มีการนิยาม (director.html:2723) | addAuditLog() มีการนิยาม (superadmin.html:1793) | แต่ละหน้ามีฟังก์ชันบันทึก log ของตัวเอง แตกต่างกัน |
+| File Attachment | file_data_url (Base64) ผ่าน FileReader | file_data_url + file_url | file_data_url + file_url + preview ผ่าน iframe | ทุกหน้าใช้ Base64 ปัจจุบัน |
+| Department | department (สตริงชื่อแผนก) | department (สตริง) + directorCurrentDept (กรองตามแผนกของ ผอ.) | department (สตริง) + filterMasterDocs (กรองตามแผนก) | ทุกหน้าใช้สตริงชื่อ ไม่ใช้อ้างอิงโดย ID |
+| Category | category (สตริงชื่อหมวดหมู่ 4 ค่า static) | category (สตริง) | category (สตริง) | ทุกหน้าใช้สตริงชื่อ ไม่มี entity แยก |
+| Permission | การควบคุมเฉพาะระดับ UI/ปุ่ม (ซ่อน/แสดง) | การควบคุมเฉพาะระดับ UI/ปุ่ม | จัดการผู้ใช้ บทบาท สิทธิ์เต็มรูปแบบ (ฝั่ง client เท่านั้น ไม่มี server-side authorization จริง) | เฉพาะ Superadmin ที่มีการจัดการสิทธิ์ในหน้าเว็บ แต่ยังเป็น client-side |
+| LocalStorage Keys | 5 คีย์ (ไม่มี starred, font_size) | 7 คีย์ (ทั้งหมด) | 7 คีย์ (ทั้งหมด) | Admin ไม่ใช้ vayupak_starred และ preferred_font_size (อยู่ใน app.js ของพอร์ทัลสาธารณะ) |
+| การเรียก fetch documents.json | admin.html (บรรทัด 1485) | director.html | superadmin.html:2282 | fetch ถูกเรียกจากหลายหน้า แต่เป็นการอ่าน static resource เดียว ไม่ใช่ endpoint API จริง |
+
+================================================================================
+10. Entity Candidates (รายชื่อ Entity ที่อาจจำเป็นสำหรับการออกแบบในอนาคต)
+================================================================================
+
+แต่ละ Entity ระบุเหตุผล หลักฐาน สถานะ ความสัมพันธ์ และประเด็นที่ต้องตัดสินใจ
+
+| # | Entity | เหตุผลที่อาจจำเป็น | มีหลักฐานจากหน้าใด | สถานะ (จริง/ข้อเสนอ) | ความสัมพันธ์กับข้อมูลใด | ประเด็นที่ยังต้องตัดสินใจ |
+|---|---|---|---|---|---|---|
+| 1 | Documents | คลังเอกสารหลักของระบบ เก็บข้อมูลเอกสารทั้งหมด | admin.html (submitCreateDocForm), director.html (approval workflow), superadmin.html (master docs), documents.json | จริง (มีข้อมูลใน LocalStorage แล้ว) | เชื่อมโยงกับ Users (created_by/updated_by), Categories (category), Departments (department), Audit Logs (action on document), Attachments (file_name/file_size/file_data_url) | ชนิดข้อมูลคอลัมน์ใน PostgreSQL, foreign key structure, soft-delete strategy |
+| 2 | Users | ข้อมูลผู้ใช้ บทบาท สิทธิ์ สถานะ | superadmin.html (DEFAULT_USERS, user management), director.html (account profile), admin.html (hardcoded user) | จริง (มีข้อมูลใน LocalStorage แล้ว) | เชื่อมโยงกับ Documents (created_by/updated_by/approved_by/rejected_by/deleted_by), Audit Logs (user), Departments (department) | password_hash (ยังไม่มีในโค้ด), lastLogin รูปแบบ, authentication method |
+| 3 | Attachments | เมตาดาต้าไฟล์แนบ แยกจาก Document | รายงาน 00 ส่วน L (แนะนำตาราง attachments), รายงาน 01 ส่วน G.9 (attachments: NOT IMPLEMENTED) | ข้อเสนอ (ยังไม่มีในโค้ด) | เชื่อมโยงกับ Documents (document_id), Users (uploaded_by) | แยกตารางหรือเก็บใน documents, file storage location, file size จริงเป็น Bytes หรือไม่ |
+| 4 | Audit Logs | บันทึกการกระทำของผู้ใช้ | director.html (addDirectorAuditLog), superadmin.html (addAuditLog), admin.html (เรียกใช้แต่ไม่มีนิยาม) | จริง (มีข้อมูลใน LocalStorage แล้ว) | เชื่อมโยงกับ Users (user_id), Documents (doc_id) | ฟิลด์ที่แน่ชัด (ip, user-agent, timestamp รูปแบบ), การกรองตามวัน/ผู้ใช้/การกระทำ |
+| 5 | Departments | แผนก/หน่วยงานในกระทรวงการคลัง | admin.html (static HTML 5 รายการ, department フィลด์), director.html (directorCurrentDept), superadmin.html (filterMasterDocs) | จริงในรูปแบบสตริง (ข้อเสนอเป็น entity แยก) | เชื่อมโยงกับ Documents (department), Users (department) | สร้างเป็น entity แยกหรือเก็บเป็นสตริงใน documents, department_id หรือ department ชื่อ |
+| 6 | Categories | หมวดหมู่เอกสาร | admin.html (static HTML 4 รายการ, category フィลด์, filter-category), director.html (applyPublicDocsFilters), superadmin.html (filterMasterDocs) | จริงในรูปแบบสตริง (ข้อเสนอเป็น entity แยก) | เชื่อมโยงกับ Documents (category), Departments (department_id ในข้อเสนอ backend) | สร้างเป็น entity แยกหรือเก็บเป็นสตริงใน documents, category_label ต้องเก็บหรือไม่ |
+| 7 | User Bookmarks (Starred) | รายการเอกสารที่ผู้ใช้ติดดาว | assets/js/app.js (vayupak_starred, toggleStar) | จริง (เฉพาะพอร์ทัลสาธารณะ) | เชื่อมโยงกับ Users (user_id), Documents (document_id) | เฉพาะพอร์ทัลสาธารณะหรือใช้ในหน้า admin/director/superadmin ด้วยหรือไม่ |
+| 8 | User Preferences | การตั้งค่าของผู้ใช้ เช่น ขนาดตัวอักษร | assets/js/app.js (preferred_font_size, initFontSize/setFontSize) | จริง (เฉพาะพอร์ทัลสาธารณะ) | เชื่อมโยงกับ Users (user_id) | ตั้งค่าอื่น ๆ นอกจากขนาดตัวอักษรหรือไม่ |
+
+หมายเหตุ: ห้ามสร้าง ER Diagram, SQL CREATE TABLE หรือ Database Schema ในขั้นตอนนี้ — ตามข้อกำหนดของงานนี้
+
+================================================================================
+11. Conflicts & Unknowns (ความขัดแย้งและข้อมูลที่ยังไม่ชัดเจน)
+================================================================================
+
+--------------------------------------------------------------------------------
+11.1 ตารางความขัดแย้งและข้อสงสัย
+--------------------------------------------------------------------------------
+
+| ประเด็น | ข้อมูลจากรายงาน | ความขัดแย้ง/ข้อสงสัย | สิ่งที่ต้องยืนยัน | ระดับความน่าเชื่อถือ |
+|---|---|---|---|---|
+| category_label | มีในโค้ด (admin.html:2268, director.html:1810, superadmin.html:2665) แต่ไม่มีใน documents.json seed data และไม่มีใน Model 1 ของ BACKEND_HANDOff | เป็นฟิลด์เพิ่มเติมที่ไม่ตรงกับสเปก backend เดิม | ต้องรวมในโมเดลเอกสารหรือไม่ | PARTIAL |
+| date และ date_th | date_th เก็บเป็นสตริงภาษาไทย (พุทธศักราช) date ก็ถูกเก็บเป็นสตริงภาษาไทยในโค้ดจริง ไม่ใช่ ISO YYYY-MM-DD | BACKEND_HANDOff ระบุ ISO 8601 แต่โค้ดจริงใช้สตริงภาษาไทย | รูปแบบวันที่ในฐานข้อมูลควรเป็น ISO 8601 หรือสตริงไทย | PARTIAL |
+| updated_at | superadmin.html:2682 ใช้สตริงภาษาไทย documents.json ไม่มีโดยตรง | BACKEND_HANDOff ระบุ ISO 8601 แต่โค้ดจริงใช้สตริงภาษาไทย | รูปแบบ timestamp ในฐานข้อมูล | PARTIAL |
+| created_at | ไม่พบหลักฐานโดยตรงในโค้ดที่อ่าน | admin.html โหมดสร้างใหม่ไม่ได้กำหนด created_at | ว่าฟิลด์ created_at มีอยู่จริงหรือไม่ | UNKNOWN |
+| file_size | เก็บเป็นข้อความ เช่น "3.2 MB" "1.8 MB" "ลิงก์ภายนอก" | ไม่ใช่จำนวน_bytes ไม่สามารถคำนวณหรือกรองขนาดได้ | เก็บเป็น bytes (integer) ในฐานข้อมูลใหม่หรือไม่ | PARTIAL |
+| file_data_url และ file_url | file_data_url เป็น Base64 Data URL เก็บในตัวเอกสาร file_url เป็น URL สำหรับดาวน์โหลด | MISMATCH: BACKEND_HANDOff เสนอ multipart/form-data เก็บไฟล์แยกต่างหาก แต่โค้ดจริงใช้ Base64 | แยกไฟล์ออกจากเอกสารหรือไม่ เก็บที่ใด | MISMATCH |
+| approval_status และ is_published | ทั้งสองฟิลด์ติดตามสถานะการเผยแพร่ approval_status (pending/approved/revision) is_published (boolean) | อาจทับซ้อนกัน ต้องชี้แจงความสัมพันธ์ togglePublish() ไม่ตรวจ approval_status | is_published ควรอนุพันธ์จาก approval_status หรือเก็บแยก | PARTIAL |
+| requires_approval | ระบุใน BACKEND_HANDOff:3.1 ข้อ 297-299 แต่โค้ดจริงใช้กำหนดค่าเริ่มต้นของ approval_status โดยตรง | ไม่มีการใช้ requires_approval เป็นฟิลด์ควบคุมเวิร์กโฟลว์ standalone | ต้องมีฟิลด์ requires_approval ในฐานข้อมูลใหม่หรือไม่ | PARTIAL |
+| deleted_at และ deleted_by | มีเฉพาะเมื่อย้ายเข้าถังขยะ (superadmin.html:2737-2739) | soft-delete เก็บในเอกสารหลักหรือย้ายไปตารางแยก | soft-delete strategy (deleted_at ใน documents หรือตาราง trash แยก) | PARTIAL |
+| created_by และ updated_by | ค่าเริ่มต้น 'Wiwanthanee' (admin.html) 'ดร.วิทวัส พัฒนพงศ์' (superadmin.html) | ฮาร์ดคoded ไม่สะท้อนตัวตนจริงของผู้ใช้ | เชื่อมโยงกับตาราง users (FK) หรือเก็บเป็นสตริง | PARTIAL |
+| addAuditLog() | ถูกเรียกที่ admin.html:2855,2865,2966,3094,3111 แต่ไม่พบนิยามใน admin.html | นิยามฟังก์ชันไม่พบใน admin.html อาจอยู่ในไฟล์อื่น | นิยามและรูปแบบพารามิเตอร์ที่แน่ชัด | UNKNOWN |
+| previewDocument() | ถูกเรียกที่ admin.html:2593,2600 (ผ่าน onclick attribute) แต่ไม่พบนิยามใน admin.html | การกดปุ่มดูเอกสารอาจไม่ทำงาน หรือทำงานผ่านฟังก์ชันจากไฟล์อื่น | นิยามฟังก์ชันและพฤติกรรมการแสดงเอกสาร | UNKNOWN |
+| doc_type = 'both' | documents.json ระบุได้ค่า 'both' แต่โค้ด UI จัดการเฉพาะ file/link | BACKEND_HANDOff ระบุ both แต่โค้ดจริงสลับเฉพาะสองกรณี | รองรับ 'both' ในระบบใหม่หรือไม่ | PARTIAL |
+| password_hash | ไม่มีในโค้ด (ไม่มีหน้า login) | BACKEND_HANDOff เสนอตาราง users มี password_hash | จำเป็นสำหรับระบบยืนยันตัวตนจริงหรือไม่ | NOT IMPLEMENTED (จากรายงาน 01) |
+| การบังคับจำกัดขนาดไฟล์ 50 MB | ระบุใน UI เท่านั้น (หากมี) ไม่มีหลักฐานการบังคับใช้จริงในโค้ด | ไม่มีฟังก์ชันตรวจสอบขนาดไฟล์ก่อนอัปโหลด | จำเป็นต้องบังคับจำกัดขนาดใน backend หรือไม่ | NOT IMPLEMENTED (สำหรับการบังคับใช้จริง) |
+
+--------------------------------------------------------------------------------
+11.2 ข้อขัดแย้งระหว่างรายงานเก่ากับความจริง (จาก Report/01 ส่วน J)
+--------------------------------------------------------------------------------
+
+รายงานเก่า Report/00-frontend-full-audit.txt มีข้อผิดพลาดดังนี้ (ไม่ได้แก้ไขรายงานเก่า ตามข้อกำหนด READ-ONLY):
+
+| # | ข้อผิดพลาดในรายงานเก่า | ความจริงจากซอร์ซโค้ด/รายงานใหม่ |
+|---|---|---|
+| 1 | บรรทัด 34: ข้อความ "ププレ完全な이름ฟิลด์" อ่านไม่ออก ปะปนภาษาเกาหลีและไทย | เป็นอักขระแปลกปลอม ควรลบออกหรือแก้ไขเป็นภาษาไทยที่อ่านได้ |
+| 2 | บรรทัด 108-109: อ้างว่ายังไม่ได้อ่านสคริปต์ส่วนท้ายของ director.html/superadmin.html | การตรวจสอบครั้งนี้อ่านครบถ้วนแล้ว (director.html 2,854 บรรทัด superadmin.html 3,200 บรรทัด) |
+| 3 | บรรทัด 305-306: อ้างว่าฟิลด์ category_label, director_note, approved_by/approved_at, deleted_at/deleted_by, ภาษาไทย/อังกฤษ ไม่มีในโค้ด | มีจริงในโค้ด: category_label (director.html:1810, superadmin.html:2665), director_note (director.html:1664), approved_by/approved_at (director.html:2284-2285), rejected_at/rejected_by (director.html:2309-2310), deleted_at/deleted_by (superadmin.html:2737-2739), language (superadmin.html:2634) |
+| 4 | คำถามที่ 7: อ้างถึงไฟล์ "documentsimovel.json" | ชื่อไฟล์ที่ถูกคือ "assets/data/documents.json" (น่าจะพิมพ์ผิด) |
+| 5 | บรรทัด 282-283: อ้างว่า doc_type มีค่า file/link/both | โค้ดจริงจัดการเฉพาะ file/link ใน UI both มีเฉพาะใน seed data (documents.json) |
+
+--------------------------------------------------------------------------------
+11.3 ข้อควรระวังในการเลือกข้อสรุป
+--------------------------------------------------------------------------------
+
+หากรายงานสองฉบับให้ข้อมูลไม่ตรงกัน ให้ระบุทั้งสองแหล่งพร้อมอธิบายความแตกต่าง
+ห้ามเลือกข้อมูลหนึ่งทิ้งโดยไม่มีเหตุผล หากหลักฐานยังขัดแย้งกัน ให้ทำเครื่องหมาย UNKNOWN
+
+================================================================================
+12. ข้อเสนอแนะก่อนออกแบบ PostgreSQL (Recommendations Before Database Design)
+================================================================================
+
+ข้อเสนอแนะเหล่านี้เป็นข้อเสนอเชิงข้อมูล (PROPOSED) ยังไม่ต้องกำหนดตาราง SQL หรือ Schema จริง
+
+1. โมเดลเอกสาร (Documents) ควรรองรับฟิลด์รวม 39 รายการจากตารางในส่วน 3
+   โดยแยกฟิลด์เป็นหมวดหมู่: ข้อมูลหลัก, สถานะการอนุมัติและเผยแพร่, ข้อมูลไฟล์แนบ, การลบและกู้คืน, ผู้สร้างและผู้แก้ไข, การแสดงผล
+
+2. การจัดเก็บไฟล์แนบ: ควรแยก Metadata ของไฟล์ออกจาก Document เก็บไฟล์จริงใน object storage หรือ filesystem แยกต่างหาก เก็บเฉพาะ URL ในฐานข้อมูล แทนที่จะเก็บ Base64 Data URL ในตัวเอกสาร — ตามส่วน 6.3 (ข้อเสนอสำหรับ backend เท่านั้น)
+
+3. วันที่และภาษา: รองรับปฏิทินพุทธศักราช (ปี + 543 เช่น 2569 = 2026) Backend ควรจัดเก็บวันที่ในรูปแบบ ISO 8601 (YYYY-MM-DD) แล้วแปลงเป็นรูปแบบไทยที่ฝั่ง frontend — ตามส่วน 3.1 (date_th vs date) date ไม่ได้ยืนยันว่าเป็น ISO YYYY-MM-DD ในโค้ดจริง
+
+4. การยืนยันตัวตนและสิทธิ์: ควรออกแบบระบบ Authentication (login/JWT/session) และ Authorization แยกบทบาทผู้ใช้อย่างชัดเจน (superadmin, director, officer, viewer) และบังคับใช้สิทธิ์ที่เซิร์ฟเวอร์ ไม่ใช่แค่ซ่อนปุ่มใน UI — ตามส่วน 4.2 ปัจจุบันการควบคุมทั้งหมดเป็น client-side เท่านั้น ไม่มี server-side authorization จริง
+
+5. Audit Log: ควรออกแบบตาราง audit_logs ที่บันทึกการกระทำ (action) ผู้ทำรายการ (user_id) เอกสารที่เกี่ยวข้อง (doc_id) เวลา (timestamp) IP จริง และรายละเอียดการเปลี่ยนแปลง — ตามส่วน 5 (ปัจจุบัน hardcode IP และผู้ใช้ ไม่ใช่ข้อมูลจาก request จริง)
+
+6. Soft-delete: ควรออกแบบฟิลด์ deleted_at และ deleted_by ในตารางเอกสาร หรือย้ายเรคคอร์ดไปยังตารางถังขยะแยกต่างหาก รองรับการกู้คืน (recover) และลบถาวร (permanent delete) — ตามส่วน 3.4
+
+7. หมวดหมู่และแผนก: ปัจจุบันเป็น static HTML hardcoded เก็บเป็นสตริงใน Document Object ต้องตัดสินใจว่าจะสร้างเป็น entity แยกต่างหาก (departments, categories) หรือเก็บเป็นสตริงต่อไป — ตามส่วน 7 และส่วน 12 ข้อ 10ข
+
+8. LocalStorage → API Migration: คีย์ LocalStorage 7 คีย์ (vayupak_admin_docs, vayupak_director_docs, vayupak_trash_docs, vayupak_users, vayupak_audit_logs, vayupak_starred, preferred_font_size) ควรถูกแทนที่ด้วย REST API endpoints เมื่อย้ายไป backend จริง — ตามส่วน 8 แต่ต้องแยกจำนวนทั้งหมด (7 คีย์) ออกจากจำนวนที่แต่ละหน้าใช้จริง (Admin: 5, Director/Superadmin: 7)
+
+9. การย้ายข้อมูล: ต้องสำรองข้อมูล LocalStorage เดิมก่อนย้ายไปยังฐานข้อมูล และวางแผนการย้ายข้อมูล (migration) จากรูปแบบสตริง/Base64 เป็นรูปแบบฐานข้อมูลที่เหมาะสม
+
+10. ประเด็นที่ต้องตัดสินใจก่อนออกแบบฐานข้อมูล:
+    a. ระบบยืนยันตัวตน: ใช้ login ภายใน หรือ Single Sign-On (SSO) ของกระทรวงการคลัง
+    b. การเก็บไฟล์: รับ Base64 ผ่าน JSON (ไม่ต้องแก้ frontend) หรือใช้ multipart/form-data API แยก (ต้องแก้ frontend เล็กน้อย)
+    c. โครงสร้างคอลัมน์และชนิดข้อมูลใน PostgreSQL (ยังเป็นร่างใน BACKEND_HANDOff.txt)
+    d. แมทริกซ์สิทธิ์ที่ละเอียดว่าบทบาทใดเข้าถึง endpoint ใดบ้าง (ปัจจุบันเป็น client-side เท่านั้น)
+    e. กรอบเวลาการพัฒนาและแผนย้ายข้อมูลจาก LocalStorage
+    f. หมวดหมู่และแผนก: สร้างเป็น entity แยกหรือเก็บเป็นสตริงใน documents
+    g. file_size: เก็บเป็น bytes (integer) หรือเก็บเป็นข้อความต่อไป
+    h. created_at: มีอยู่จริงหรือไม่ หากมี รูปแบบเป็นอย่างไร
+
+================================================================================
+รายการแก้ไขที่สำคัญใน Report/05 (เทียบกับ Report/04)
+================================================================================
+
+1. Executive Summary:
+   - แก้ไขคำอธิบาย date และ date_th: date ไม่ได้ยืนยันว่าเป็น ISO YYYY-MM-DD โค้ดจริงเก็บเป็นสตริงภาษาไทย date_th เป็นรูปแบบไทย (พุทธศักราช) CONFIRMED
+   - แยกข้อเท็จจริงเรื่อง Base64 (เก็บในตัวเอกสาร) ออกจากข้อเสนอการแยก Attachment (สำหรับ backend)
+   - แยกข้อเท็จจริงที่หมวดหมู่/แผนกไม่มี entity ใน frontend ออกจากการตัดสินใจว่าจะสร้าง entity ใน backend หรือไม่
+   - แก้ไขข้อสรุปเรื่อง network call: assets/data/documents.json เป็น static resource หนึ่งไฟล์ แต่ถูกเรียกจากหลายตำแหน่งในโค้ด ไม่ได้หมายถึง endpoint API จริงเพียงจุดเดียว
+
+2. Document Fields:
+   - นับจำนวนฟิลด์อย่างถูกต้อง: รวม 39 รายการ (CONFIRMED: 21, PARTIAL: 12, UNKNOWN: 1, soft delete PARTIAL: 2)
+   - แยก created_at และ updated_at: created_at ไม่มีหลักฐานยืนยัน (UNKNOWN) updated_at เป็น PARTIAL (ค่าเป็นสตริงภาษาไทย ไม่ใช่ timestamp มาตรฐาน)
+   - อธิบาย requires_approval ว่ามีอยู่และใช้กำหนดค่าเริ่มต้นของ approval_status ไม่ใช่ฟิลด์ควบคุมเวิร์กโฟลว์ standalone
+   - ไม่ขยายความเกี่ยวกับ workflow เกินหลักฐาน: สถานะ pending/approved/revision/is_published เป็นสถานะที่พบ ไม่ใช่เวิร์กโฟลว์บังคับตามลำดับ
+
+3. User Fields:
+   - นับจำนวนฟิลด์: 13 รายการในตาราง แต่ password_hash เป็น NOT IMPLEMENTED ดังนั้นจำนวนที่พัฒนาจริงคือ 12 รายการ
+   - แยกฟิลด์ใน DEFAULT_USERS (12 รายการ) ออกจากฟิลด์ที่ยังไม่พัฒนา (password_hash)
+   - แยก role 'admin' ในหน้า Admin ออกจาก 4 บทบาทใน DEFAULT_USERS (superadmin, director, officer, viewer)
+   - แก้ไขข้อความที่ทำให้เข้าใจว่า superadmin มี authorization ฝั่ง server จริง ระบุชัดว่าเป็น client-side เท่านั้น
+
+4. Workflow:
+   - แก้ลำดับ draft → pending → approved/revision → published ให้เป็นสถานะและการกระทำที่พบ ไม่ใช่ workflow บังคับตามลำดับ
+   - ระบุว่า togglePublish() ใน Admin ไม่ตรวจ approval_status ตามหลักฐานจาก Report/03
+
+5. File Attachment:
+   - แยกข้อความ UI 50 MB ออกจากการบังคับจำกัดขนาดไฟล์จริง (ไม่มีหลักฐานการบังคับใช้)
+   - ระบุชัดว่าการบังคับจำกัดขนาดไฟล์จริงยังไม่มีหลักฐาน (NOT IMPLEMENTED สำหรับการบังคับใช้จริง)
+   - แยก Current Implementation (Base64 ในตัวเอกสาร) ออกจาก Backend Proposal (แยกตาราง Attachment)
+
+6. Audit Log:
+   - คงความแตกต่างระหว่างฟังก์ชันใน Admin (ถูกเรียกแต่ไม่มีนิยาม UNKNOWN), Director (addDirectorAuditLog มีการนิยาม), Superadmin (addAuditLog มีการนิยาม)
+   - ไม่ระบุว่า addAuditLog() ของ Admin ทำงานได้ หากไม่พบ definition
+   - แยกข้อมูล hardcode (user='ดร.วิทวัส พัฒนพงศ์', ip='10.240.12.88') ออกจากข้อมูลที่ควรได้จาก request จริง
+
+7. LocalStorage:
+   - แยกจำนวน Keys ทั้งหมด (7 คีย์) ออกจากจำนวน Keys ที่แต่ละหน้าใช้งาน (Admin: 5, Director/Superadmin: 7)
+   - ตรวจความสอดคล้องของคำอธิบาย fetch กับตารางเปรียบเทียบหน้าเว็บ (fetch documents.json ถูกเรียกจากหลายหน้า แต่เป็น static resource เดียว)
+   - ห้ามนำ LocalStorage Keys ไปแปลงเป็นตารางโดยตรง
+
+8. Evidence Classification:
+   - CONFIRMED ใช้เมื่อมีหลักฐานโดยตรงจากรายงานเดิม
+   - PARTIAL ใช้เมื่อพบเพียงบางส่วน
+   - INFERENCE ใช้กับข้อสันนิษฐาน
+   - PROPOSED ใช้กับข้อเสนอ Backend
+   - UNKNOWN ใช้กับเรื่องที่ยังไม่มีหลักฐาน
+   - NOT IMPLEMENTED ใช้กับความสามารถที่รายงานเดิมยืนยันว่าไม่มีการพัฒนาในปัจจุบัน (password_hash, multipart/form-data, การบังคับจำกัดขนาดไฟล์ 50 MB)
+
+================================================================================
+รายงานผลหลังทำงาน
+================================================================================
+
+1. ชื่อไฟล์ใหม่ที่สร้าง: Report/05-data-dictionary-reviewed.txt
+2. จำนวนประเด็นที่แก้ไข: 8 ประเด็นหลัก (ตามรายการแก้ไขด้านบน)
+3. จำนวนประเด็นที่ยังเป็น UNKNOWN: 4 ประเด็น (created_at, addAuditLog นิยามใน admin.html, previewDocument นิยามใน admin.html, รูปแบบ timestamp ที่แน่ชัดใน audit log)
+4. ยืนยันว่าไม่ได้แก้ไข Report/00–04: จริง รายงานฉบับนี้สร้างเป็นไฟล์ใหม่ ไม่ได้เขียนทับรายงานเดิม
+5. ยืนยันว่าไม่ได้แก้ไข Source Code, Backend หรือ Database: จริง รายงานนี้เป็นเอกสารวิเคราะห์ READ-ONLY เท่านั้น
+6. รายการประเด็นที่ยังต้องตัดสินใจก่อนออกแบบ Schema:
+   a. ระบบยืนยันตัวตน (login ภายใน หรือ SSO)
+   b. การเก็บไฟล์ (Base64 ผ่าน JSON หรือ multipart/form-data)
+   c. โครงสร้างคอลัมน์และชนิดข้อมูลใน PostgreSQL
+   d. แมทริกซ์สิทธิ์ว่าบทบาทใดเข้าถึง endpoint ใดบ้าง
+   e. กรอบเวลาการพัฒนาและแผนย้ายข้อมูลจาก LocalStorage
+   f. หมวดหมู่และแผนก: สร้างเป็น entity แยกหรือเก็บเป็นสตริงใน documents
+   g. file_size: เก็บเป็น bytes (integer) หรือข้อความ
+   h. created_at: มีอยู่จริงหรือไม่ รูปแบบเป็นอย่างไร
+
+================================================================================
+สิ้นสุดรายงาน
+================================================================================

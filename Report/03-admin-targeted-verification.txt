@@ -1,0 +1,347 @@
+================================================================================
+รายงานตรวจสอบเชิงเป้าหมาย: หน้า Admin (admin.html)
+โครงการ: Vayupak Frontend
+วันที่ตรวจสอบ: 2026-11-17
+สถานะ: READ-ONLY — อ่านเฉพาะ admin.html เท่านั้น
+ข้อจำกัด: ห้ามแก้ไขซอร์ซโค้ด, ห้ามแก้ไขรายงานเดิม (Report/00, 01, 02),
+          ห้ามสร้างหรือแก้ไข Database, ห้ามเรียก API/เชื่อมต่อ Server,
+          ห้ามติดตั้ง Dependency, ห้ามอ่านไฟล์อื่นนอกจาก admin.html,
+          ห้ามทดลองรันระบบ, ห้ามแสดงข้อมูลลับ
+================================================================================
+
+ระดับความแน่ใจ (จำแนกทุกข้อสรุป)
+  FACT      = สังเกตโดยตรงจากโค้ดใน admin.html พร้อมอ้างอิงบรรทัด
+  INFERENCE = อนุมานจากโค้ด (ยังไม่ได้ทดสอบจริง)
+  UNKNOWN   = ไม่สามารถยืนยันได้จาก admin.html เพียงไฟล์เดียว
+
+หมายเหตุ: รายงานนี้อ้างอิงเฉพาะใน admin.html เท่านั้น ไม่สรุปว่าระบบทั้งหมด
+          เป็นอย่างไร หากไม่พบฟังก์ชันใน admin.html ให้ถือว่า "ไม่พบในไฟล์นี้"
+          เท่านั้น
+
+================================================================================
+1. Categories — การจัดการหมวดหมู่
+================================================================================
+
+1.1 ข้อมูลหมวดหมู่เริ่มต้น
+  FACT — มีข้อมูลหมวดหมู่เริ่มต้น 4 รายการ แสดงเป็น static HTML card ใน
+         section id="view-categories" (บรรทัด 1081-1169) ดังนี้:
+           1. ประกาศ/คำสั่ง (บรรทัด 1093-1110)
+           2. แต่งตั้งคณะกรรมการ (บรรทัด 1112-1129)
+           3. ฝึกอบรม/สัมมนา (บรรทัด 1131-1148)
+           4. หนังสือเวียนทั่วไป (บรรทัด 1150-1167)
+  INFERENCE — หมวดหมู่เหล่านี้ถูกเขียนค้างไว้ใน HTML แบบ hardcoded ไม่ได้
+               โหลดมาจาก state array หรือ localStorage ใด ๆ
+
+1.2 การเพิ่มหมวดหมู่
+  FACT — ปุ่ม "เพิ่มหมวดหมู่ใหม่" ที่บรรทัด 1087-1089 มี onclick เรียก
+         showToast('จำลอง: เพิ่มหมวดหมู่ใหม่') เท่านั้น
+  FACT — ไม่พบฟังก์ชัน JavaScript สำหรับเพิ่มหมวดหมู่จริง (ค้นหาแล้วไม่พบ
+         function addCategory / function createCategory / function saveCategory)
+  UNKNOWN — ไม่มีการบันทึกหมวดหมู่ใหม่ลงที่ใด (ไม่มี state array ของ
+            categories และไม่พบ localStorage key สำหรับ categories เช่น
+            vayupak_categories)
+
+1.3 การแก้ไขหมวดหมู่
+  FACT — ปุ่มแก้ไข (title="แก้ไข") ที่บรรทัด 1106, 1125, 1144, 1163 ไม่มี
+         attribute onclick จึงไม่ทำงานอะไรเมื่อกด
+  FACT — ไม่พบฟังก์ชันแก้ไขหมวดหมู่ใน admin.html
+  UNKNOWN — การแก้ไขหมวดหมู่ไม่สามารถทำได้จากในไฟล์นี้
+
+1.4 การลบหมวดหมู่
+  FACT — ปุ่มลบ (title="ลบ") ที่บรรทัด 1108, 1127, 1146, 1165 ไม่มี attribute
+         onclick จึงไม่ทำงานอะไรเมื่อกด
+  FACT — ไม่พบฟังก์ชันลบหมวดหมู่ใน admin.html
+  UNKNOWN — การลบหมวดหมู่ไม่สามารถทำได้จากในไฟล์นี้
+
+1.5 การตรวจสอบชื่อซ้ำ
+  FACT — ไม่มีฟังก์ชันตรวจสอบชื่อหมวดหมู่ซ้ำใน admin.html
+  UNKNOWN — ไม่สามารถยืนยันว่ามีการตรวจสอบชื่อซ้ำหรือไม่ เนื่องจากไม่มี
+            ฟังก์ชันจัดการหมวดหมู่จริงในไฟล์นี้
+
+1.6 LocalStorage Key สำหรับหมวดหมู่
+  FACT — ไม่พบ localStorage key ใดที่เกี่ยวข้องกับหมวดหมู่โดยตรง
+         (ค้นหา vayupak_categories แล้วไม่พบ)
+  FACT — ไม่พบ state array หรือตัวแปร const/let/var ชื่อ categories หรือ
+         departments ใน admin.html
+  INFERENCE — หมวดหมู่ถูกใช้เพียงเป็นค่าสตริงฟิลด์ใน Document Object และ
+               เป็นตัวเลือกใน dropdown กรองเท่านั้น ไม่มีการจัดเก็บหมวดหมู่
+               เป็นออบเจ็กต์แยกต่างหากใน localStorage
+
+1.7 การใช้ข้อมูลหมวดหมู่ใน Document Object
+  FACT — Document Object มีฟิลด์ category (ชนิดสตริง) ซึ่งเก็บชื่อหมวดหมู่
+         เช่น 'ประกาศ/คำสั่ง' (บรรทัด 2193 ในโหมดแก้ไข, บรรทัด 2225 ใน
+         การสร้างใหม่)
+  FACT — ฟิลด์ category ถูกตรวจสอบว่าไม่ว่างใน submitCreateDocForm() (บรรทัด
+         2134-2139: alert 'กรุณาเลือกหมวดหมู่ของเอกสาร')
+  FACT — หมวดหมู่ใช้เป็นตัวกรองใน applyFilters() ผ่าน filter-category
+         (บรรทัด 2310, 2326)
+  FACT — handleCategorySelection() (บรรทัด 2052) ปรับข้อความ label/cำแนะนำ
+         ตามหมวดหมู่ที่เลือก แต่ไม่ได้เปลี่ยนข้อมูลใน Document Object
+  UNKNOWN — ค่าที่เป็นไปได้ของ category นอกจาก 4 ค่า hardcoded ใน HTML
+            มีอะไรบ้างหรือไม่ (อาจมาจาก documents.json ซึ่งอยู่นอกขอบเขต)
+
+================================================================================
+2. Departments — การจัดการหน่วยงาน
+================================================================================
+
+2.1 ข้อมูลหน่วยงานเริ่มต้น
+  FACT — มีข้อมูลหน่วยงานเริ่มต้น 5 รายการ แสดงเป็น static HTML list ใน
+         section id="view-departments" (บรรทัด 1174-1239) ดังนี้:
+           1. สำนักงานปลัดกระทรวงการคลัง (สป.กค.) (บรรทัด 1187-1196)
+           2. กองคลัง สำนักงานปลัดกระทรวงการคลัง (บรรทัด 1197-1206)
+           3. สำนักบริหารทรัพยากรบุคคล (สบร.) (บรรทัด 1207-1216)
+           4. สำนักงานเศรษฐกิจการคลัง (สศค.) (บรรทัด 1217-1226)
+           5. กรมบัญชีกลาง (บรรทัด 1227-1236)
+  INFERENCE — หน่วยงานเหล่านี้ถูกเขียนค้างไว้ใน HTML แบบ hardcoded ไม่ได้
+               โหลดมาจาก state array หรือ localStorage ใด ๆ
+
+2.2 การเพิ่มหน่วยงาน
+  FACT — ปุ่ม "เพิ่มหน่วยงานใหม่" ที่บรรทัด 1180-1182 มี onclick เรียก
+         showToast('จำลอง: เพิ่มหน่วยงานใหม่') เท่านั้น
+  FACT — ไม่พบฟังก์ชัน JavaScript สำหรับเพิ่มหน่วยงานจริง
+  UNKNOWN — ไม่มีการบันทึกหน่วยงานใหม่ลงที่ใด
+
+2.3 การแก้ไขหน่วยงาน
+  FACT — ไม่พบปุ่มหรือฟังก์ชันแก้ไขหน่วยงานใน view-departments (บรรทัด
+         1174-1239 เป็น HTML แบบ static list ไม่มีปุ่มแก้ไขที่ทำงานจริง)
+  FACT — ไม่พบฟังก์ชันแก้ไขหน่วยงานใน admin.html
+
+2.4 การลบหน่วยงาน
+  FACT — ไม่พบปุ่มหรือฟังก์ชันลบหน่วยงานใน view-departments
+  FACT — ไม่พบฟังก์ชันลบหน่วยงานใน admin.html
+
+2.5 การตรวจสอบข้อมูลซ้ำ
+  FACT — ไม่มีฟังก์ชันตรวจสอบหน่วยงานซ้ำใน admin.html
+
+2.6 LocalStorage Key สำหรับหน่วยงาน
+  FACT — ไม่พบ localStorage key ใดที่เกี่ยวข้องกับหน่วยงานโดยตรง
+         (ค้นหา vayupak_departments แล้วไม่พบ)
+
+2.7 Document Object อ้างอิง Department ด้วยชื่อหรือ ID
+  FACT — Document Object อ้างอิงแผนกด้วยชื่อ (สตริง) ในฟิลด์ department
+         (บรรทัด 2207 ในโหมดแก้ไข, บรรทัด 2240 ในการสร้างใหม่)
+  FACT — ไม่มีฟิลด์ department_id หรือ reference แบบ ID ใน Document Object
+  INFERENCE — การเปลี่ยนชื่อแผนกในรายการแผนกจะไม่สะท้อนไปยังเอกสารเดิม
+               เนื่องจากเอกสารเก็บชื่อแผนกเป็นสตริง ไม่ใช้อ้างอิงโดย ID
+
+2.8 เมื่อแก้ไขหรือลบหน่วยงาน มีผลกับเอกสารเดิมอย่างไร
+  FACT — ไม่มีฟังก์ชันแก้ไขหรือลบหน่วยงานจริงใน admin.html
+  INFERENCE — เนื่องจากไม่มีฟังก์ชันจัดการหน่วยงาน จึงไม่มีผลกระทบใด ๆ
+               ต่อเอกสารเดิมจากการแก้ไข/ลบหน่วยงาน (เพราะทำไม่ได้ใน
+               ตัวระบบปัจจุบัน)
+
+================================================================================
+3. togglePin() และ togglePublish()
+================================================================================
+
+3.1 togglePin(id, isPinned) — บรรทัด 2694-2702
+
+  FACT — เปลี่ยนค่า is_pinned ใน Document Object หรือไม่: ใช่
+         บรรทัด 2697: doc.is_pinned = isPinned;
+  FACT — บันทึกลง LocalStorage หรือไม่: ใช่
+         บรรทัด 2698: saveToStorage(); (เขียนลง vayupak_admin_docs)
+  FACT — มีการเปลี่ยนแปลงเฉพาะบนหน้าจอ (Direct DOM) หรือไม่: ไม่
+         togglePin() ไม่มีการแก้ไข class ของแถว TR โดยตรง ต่างจาก
+         togglePublish() ที่มีการจัดการ class แถว (บรรทัด 2711-2720)
+  FACT — ผลข้างเคียงอื่น ๆ:
+           - เรียก updateStats() ที่บรรทัด 2699 เพื่ออัปเดตสถิติ (จำนวน
+             หมุดในบรรทัด 2731)
+           - เรียก showToast() ที่บรรทัด 2700 แจ้ง 'ปักหมุดเอกสารนี้แล้ว'
+             หรือ 'ยกเลิกการปักหมุดแล้ว'
+  UNKNOWN — togglePin() ไม่มีการบันทึก Audit Log (ไม่พบการเรียก addAuditLog
+            ในฟังก์ชันนี้) จึงไม่ทราบว่ามีการบันทึก log ที่อื่นหรือไม่
+
+3.2 togglePublish(id, isPublished) — บรรทัด 2704-2725
+
+  FACT — เปลี่ยนค่า is_published ใน Document Object หรือไม่: ใช่
+         บรรทัด 2707: doc.is_published = isPublished;
+  FACT — บันทึกลง LocalStorage หรือไม่: ใช่
+         บรรทัด 2708: saveToStorage(); (เขียนลง vayupak_admin_docs)
+  FACT — มีการเปลี่ยนแปลงบนหน้าจอ (Direct DOM manipulation): ใช่
+         บรรทัด 2711-2720 ค้นหาแถว doc-row-${id} แล้วเพิ่ม/ลบ class
+         'doc-unpublished' และปรับแต่ง class hover/text ตามค่า isPublished
+  FACT — มีการตรวจสอบ approval_status ก่อนเผยแพร่หรือไม่: ไม่
+         togglePublish() ไม่มีการตรวจสอบ doc.approval_status ก่อนเปลี่ยน
+         is_published
+  FACT — มีการบันทึก Audit Log หรือไม่: ไม่
+         togglePublish() ไม่มีการเรียก addAuditLog() ในฟังก์ชัน
+  FACT — ผลข้างเคียงอื่น ๆ:
+           - เรียก applyFilters() ที่บรรทัด 2722 เพื่อรีเฟรชตารางและสถิติ
+           - เรียก showToast() ที่บรรทัด 2723 แจ้งสถานะการเผยแพร่/ฉบับร่าง
+
+3.3 ความแตกต่างระหว่าง togglePin() และ togglePublish()
+
+  | ประเด็น | togglePin() | togglePublish() |
+  |---|---|---|
+  | เปลี่ยนค่าใน Document Object | is_pinned (บรรทัด 2697) | is_published (บรรทัด 2707) |
+  | บันทึกลง LocalStorage | ใช่ ผ่าน saveToStorage() (2698) | ใช่ ผ่าน saveToStorage() (2708) |
+  | แก้ไข class แถวโดยตรง (DOM) | ไม่มี | ใช่ (บรรทัด 2711-2720) |
+  | เรียก updateStats() | ใช่ (2699) | ไม่ (แต่เรียก applyFilters แทน) |
+  | เรียก applyFilters() | ไม่มี | ใช่ (2722) |
+  | ตรวจสอบ approval_status | ไม่มี | ไม่มี |
+  | บันทึก Audit Log | ไม่มี | ไม่มี |
+
+================================================================================
+4. addAuditLog() และ previewDocument()
+================================================================================
+
+4.1 addAuditLog()
+
+  FACT — ไม่พบการประกาศ function addAuditLog ใน admin.html
+         (ค้นหารูปแบบ function addAuditLog แล้วไม่มีผลลัพธ์)
+  FACT — addAuditLog ถูกเรียกใช้ที่บรรทัดต่อไปนี้ใน admin.html:
+           - บรรทัด 2855: addAuditLog('ลบเอกสาร', ...) — ใน executeDelete()
+           - บรรทัด 2865: addAuditLog('ลบเอกสาร', ...) — ใน executeDelete() (batch)
+           - บรรทัด 2966: addAuditLog('แก้ไขโปรไฟล์', ...) — ใน saveAccountProfile()
+           - บรรทัด 3094: addAuditLog('กู้คืนเอกสาร', ...) — ใน recoverDoc()
+           - บรรทัด 3111: addAuditLog('ลบถาวร', ...) — ใน permanentDeleteDoc()
+  FACT — ไม่พบการกำหนดเป็น window.addAuditLog ใน admin.html
+  FACT — ไม่พบการอ้างอิง addAuditLog ผ่าน Event Listener หรือ Callback
+         (ถูกเรียกโดยตรงในโค้ด JavaScript ไม่ใช่ผ่าน addEventListener)
+  UNKNOWN — เนื่องจากไม่พบนิยาม function addAuditLog ใน admin.html จึงไม่
+            สามารถยืนยันรูปแบบพารามิเตอร์ ค่าเริ่มต้น หรือแหล่งเก็บ log
+            ได้จากไฟล์นี้เพียงไฟล์เดียว (อาจถูกนิยามในไฟล์ JavaScript
+            อื่นที่อยู่นอกขอบเขตการอ่าน)
+
+4.2 previewDocument()
+
+  FACT — ไม่พบการประกาศ function previewDocument ใน admin.html
+         (ค้นหารูปแบบ function previewDocument แล้วไม่มีผลลัพธ์)
+  FACT — previewDocument ถูกเรียกใช้ที่บรรทัดต่อไปนี้ใน admin.html:
+           - บรรทัด 2593: onclick="previewDocument(${doc.id})" (ปุ่มดูเอกสาร
+             ในตารางมุมมองหนึ่ง)
+           - บรรทัด 2600: onclick="previewDocument(${doc.id})" (ปุ่มดูเอกสาร
+             ในตารางอีกมุมมองหนึ่ง)
+  FACT — การเรียกใช้ผ่าน attribute onclick ใน HTML โดยตรง
+  FACT — ไม่พบการกำหนดเป็น window.previewDocument ใน admin.html
+  FACT — ไม่พบการอ้างอิง previewDocument ผ่าน Event Listener หรือ Callback
+         (ใช้ onclick attribute ในแท็ก button โดยตรง)
+  UNKNOWN — เนื่องจากไม่พบนิยาม function previewDocument ใน admin.html จึง
+            ไม่สามารถยืนยันว่าการกดปุ่มดูเอกสารจะทำงานอย่างไรหรือแสดง
+            รายละเอียดเอกสารอย่างไร (อาจถูกนิยามในไฟล์อื่น)
+
+================================================================================
+5. Document Fields Data Dictionary
+================================================================================
+
+อ้างอิงจาก submitCreateDocForm() (บรรทัด 2133-2303) ใน admin.html
+มีสองโหมดคือ สร้างใหม่ (newDoc, บรรทัด 2223-2254) และ แก้ไข (edit,
+บรรทัด 2191-2217) โหมดแก้ไขใช้ spread ...documents[idx] แล้วทับฟิลด์
+ที่ระบุ จึงไม่รวม file_data_url, views, downloads, created_by, date
+
+หมายเหตุเรื่องชนิดข้อมูล: admin.html เขียนด้วย JavaScript ไม่มีการกำหนด
+ชนิดข้อมูลแบบ static ดังนั้นชนิดข้อมูลด้านล่างสังเกตจากค่าที่กำหนดและ
+การใช้งานจริงในโค้ด
+
+| Field | Data Type | Default Value | Required | หลักฐาน (บรรทัด) |
+|---|---|---|---|---|
+| id | number | Auto: Math.max(...ids) + 1 (สร้างใหม่), editId (แก้ไข) | Yes (ระบบกำหนด) | 2221-2222, 2155, 2189 |
+| category | string | — (ต้องเลือก ไม่ว่าง) | Yes (validation) | 2134-2139, 2193, 2225 |
+| doc_type | string | 'file' (fallback จาก ternary บรรทัด 2157) | No | 2157, 2194, 2226 |
+| display_scope | string | 'both' (fallback จาก ternary บรรทัด 2158) | No | 2158, 2195, 2227 |
+| link_url | string | '' (ว่าง) | Conditional (required ถ้า doc_type เป็น 'link' หรือ 'both') | 2159, 2165-2169, 2196, 2228 |
+| period | string | '' (ว่าง) | No | 2160, 2197, 2229 |
+| period_start | string | '' (ว่าง) | No | 2161, 2198, 2230 |
+| period_end | string | '' (ว่าง) | No | 2162, 2199, 2231 |
+| period_mode | string | currentPeriodMode (ตัวแปร state) | No | 2163, 2200, 2232 |
+| doc_no | string | Auto: 'กค 0201/ว ' + newId (ถ้าไม่กรอก) | No | 2141, 2233 |
+| title | string | Fallback จากชื่อไฟล์ (ลบนามสกุล) | Yes (validation) | 2142, 2145-2147, 2194, 2234 |
+| description | string | '' (ว่าง) | No | 2171, 2203, 2235 |
+| note | string | '' (ว่าง) | No | 2172, 2204, 2236 |
+| language | string | — (ค่าจาก select ฟอร์ม) | No | 2173, 2205, 2237 |
+| date_th | string | '10 พ.ย. 2569' (fallback บรรทัด 2174) | No | 2174, 2206, 2238 |
+| date | string (ISO YYYY-MM-DD) | new Date().toISOString().split('T')[0] | No | 2239 (เฉพาะสร้างใหม่) |
+| department | string | 'สำนักงานปลัดกระทรวงการคลัง' (ค่าเริ่มต้นใน select ฟอร์ม) | No | 2175, 2207, 2240 |
+| urgency | string | — (ค่าจาก select ฟอร์ม) | No | 2176, 2208, 2241 |
+| requires_approval | boolean | false (ค่าเริ่มต้นของ checkbox) | No | 2177, 2209, 2242 |
+| approval_status | string | 'pending' ถ้า requires_approval เป็น true มิฉะนั้น 'approved' | No | 2178, 2210, 2243 |
+| is_published | boolean | false (ค่าเริ่มต้นของ checkbox) | No | 2179, 2211, 2244 |
+| is_pinned | boolean | false (ค่าเริ่มต้นของ checkbox) | No | 2180, 2212, 2245 |
+| file_name | string | Auto-generated จาก title/doc_no/selectedFullFile.name | No | 2182, 2213, 2246 |
+| file_size | string | 'ลิงก์ภายนอก' (ถ้า link) / '1.8 MB' (ค่า default) / ขนาดจริง MB | No | 2183, 2214, 2247 |
+| file_data_url | string | '' (ว่าง ถ้าไม่มีไฟล์) | No | 2248 (เฉพาะสร้างใหม่) |
+| views | number | 1 | No | 2249 (เฉพาะสร้างใหม่) |
+| downloads | number | 0 | No | 2250 (เฉพาะสร้างใหม่) |
+| created_by | string | 'Wiwanthanee' | No | 2251 (เฉพาะสร้างใหม่) |
+| updated_by | string | 'Wiwanthanee' | No | 2216 (แก้ไข), 2252 (สร้างใหม่) |
+| updated_at | string | docDate (วันที่เอกสาร) | No | 2215 (แก้ไข), 2253 (สร้างใหม่) |
+
+5.1 Field เพิ่มเติมที่พบ (ไม่อยู่ในตารางที่ร้องขอ)
+  FACT — category_label (สตริง) ถูกใช้เฉพาะในการซิงก์ไปยัง
+         vayupak_director_docs (บรรทัด 2268) ไม่ใช่ฟิลด์ใน Document Object
+         หลักที่เก็บใน vayupak_admin_docs
+
+5.2 Field ที่ Required ตามการตรวจสอบจริงในโค้ด
+  FACT — category: ต้องไม่ว่าง (บรรทัด 2135-2139: alert และ return)
+  FACT — title: ต้องไม่ว่าง (บรรทัด 2149-2153: alert และ return)
+  FACT — link_url: ต้องไม่ว่าง ถ้า doc_type เป็น 'link' หรือ 'both'
+         (บรรทัด 2165-2169: alert และ return)
+  UNKNOWN — Field อื่น ๆ ที่ไม่มีการ alert validate อาจถือว่า optional
+            แต่โค้ดไม่ได้มีการกำหนด required attribute ใน HTML อย่าง
+            ชัดเจนทุกฟิลด์ จึงไม่สามารถยืนยันว่า required ตาม HTML หรือไม่
+
+5.3 ความแตกต่างระหว่างโหมดสร้างใหม่และแก้ไข
+  FACT — โหมดแก้ไข (บรรทัด 2191-2217) ไม่รวมฟิลด์ต่อไปนี้ (เพราะใช้
+           spread ...documents[idx] ค่าเดิมจึงคงอยู่):
+           - file_data_url, views, downloads, created_by, date
+  FACT — โหมดแก้ไขอัปเดต updated_by เป็น 'Wiwanthanee' และ updated_at
+         เป็น docDate (บรรทัด 2215-2216)
+  FACT — โหมดสร้างใหม่กำหนด created_by, updated_by, updated_at, views,
+         downloads, date, file_data_url (บรรทัด 2248-2253)
+
+================================================================================
+6. สรุปประเด็นที่ยืนยันได้และยังไม่ทราบ
+================================================================================
+
+6.1 ประเด็นที่ยืนยันได้ (FACT)
+
+  1. Categories: หมวดหมู่เริ่มต้น 4 รายการเป็น static HTML hardcoded
+     (บรรทัด 1093-1167) ไม่มีฟังก์ชันเพิ่ม/แก้ไข/ลบจริง ปุ่มต่าง ๆ เรียก
+     showToast แบบจำลองหรือไม่มี onclick เลย
+  2. Departments: หน่วยงานเริ่มต้น 5 รายการเป็น static HTML hardcoded
+     (บรรทัด 1187-1236) ไม่มีฟังก์ชันเพิ่ม/แก้ไข/ลบจริง
+  3. LocalStorage Key สำหรับ Categories/Departments: ไม่มี (ไม่พบ
+     vayupak_categories หรือ vayupak_departments)
+  4. togglePin(): เปลี่ยน is_pinned (2697), บันทึกผ่าน saveToStorage() (2698),
+     ไม่แก้ไข DOM แถวโดยตรง
+  5. togglePublish(): เปลี่ยน is_published (2707), บันทึกผ่าน saveToStorage()
+     (2708), แก้ไข class แถวโดยตรง (2711-2720), ไม่ตรวจสอบ approval_status,
+     ไม่บันทึก Audit Log
+  6. addAuditLog(): ไม่มีนิยามใน admin.html แต่ถูกเรียกที่ 2855, 2865,
+     2966, 3094, 3111
+  7. previewDocument(): ไม่มีนิยามใน admin.html แต่ถูกเรียกที่ 2593, 2600
+     ผ่าน onclick attribute
+  8. Document Object: มี ~30 ฟิลด์ ระบุชนิดข้อมูลและค่าเริ่มต้นได้จาก
+     submitCreateDocForm() (บรรทัด 2133-2303)
+  9. Field Required จริง: category (2135-2139), title (2149-2153),
+     link_url แบบเงื่อนไข (2165-2169)
+
+6.2 ประเด็นที่ยังไม่ทราบ (UNKNOWN)
+
+  1. addAuditLog() — นิยามฟังก์ชันไม่พบใน admin.html ไม่สามารถยืนยัน
+     รูปแบบพารามิเตอร์หรือแหล่งเก็บ log ได้จากไฟล์นี้
+  2. previewDocument() — นิยามฟังก์ชันไม่พบใน admin.html ไม่สามารถยืนยัน
+     พฤติกรรมการดูเอกสารได้จากไฟล์นี้
+  3. ค่าที่เป็นไปได้ของ category/doc_type/urgency/language นอกจากค่า
+     hardcoded ใน HTML (อาจมาจาก documents.json ซึ่งอยู่นอกขอบเขต)
+  4. ว่าการเปลี่ยนชื่อแผนกจะมีผลกับเอกสารเดิมหรือไม่ — ไม่สามารถ
+     ทดสอบได้เพราะไม่มีฟังก์ชันแก้ไข/ลบหน่วยงานจริง
+  5. ว่าฟังก์ชัน addAuditLog และ previewDocument มีอยู่ในไฟล์ JavaScript
+     อื่นหรือไม่ (อยู่นอกขอบเขตการอ่านเฉพาะ admin.html)
+
+6.3 ประเด็นที่อนุมานได้ (INFERENCE)
+
+  1. หมวดหมู่และหน่วยงานไม่สามารถจัดการจริงได้จาก UI ปัจจุบัน (เป็น
+     static HTML พร้อมปุ่มจำลองผ่าน showToast)
+  2. Document Object เก็บ department และ category เป็นสตริงชื่อ ไม่ใช้อ้างอิง
+     โดย ID ดังนั้นการเปลี่ยนชื่อแผนก/หมวดหมู่จะไม่สะท้อนอัตโนมัติ
+  3. togglePin() และ togglePublish() ทั้งคู่บันทึกลง vayupak_admin_docs
+     ผ่าน saveToStorage() แต่ไม่บันทึก Audit Log
+  4. โหมดแก้ไขเอกสารจะไม่รีเซ็ต file_data_url, views, downloads,
+     created_by, date (ค่าเดิมคงอยู่ผ่าน spread operator)
+
+================================================================================
+ไฟล์ที่ตรวจสอบ: admin.html เพียงไฟล์เดียว (ไม่ได้อ่าน admin.php
+หรือไฟล์อื่นใด ตามขอบเขตที่กำหนด)
+รายงานสร้างที่: Report/03-admin-targeted-verification.txt
+================================================================================
