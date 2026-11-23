@@ -1,0 +1,108 @@
+# Vayupak Portable Docker Compose
+# Services: frontend (PHP/Apache), backend (Node.js/Express), db (PostgreSQL 18)
+#
+# Required environment variables (provide via .env):
+#   DB_PASSWORD        — PostgreSQL application user password (never committed)
+#   STORAGE_HOST_PATH  — Host path to the Canonical Storage directory (mounted read-only)
+#   SNAPSHOT_HOST_PATH — Host path to the Snapshot export directory (mounted read-only, import only)
+#
+# Example .env:
+#   DB_PASSWORD=change-me
+#   STORAGE_HOST_PATH=/path/to/storage/main/files
+#   SNAPSHOT_HOST_PATH=/path/to/snapshot/export
+
+services:
+  # ------------------------------------------------------------
+  # db — PostgreSQL 18 (isolated, no host port publishing)
+  # ------------------------------------------------------------
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: vayupak_db
+      POSTGRES_USER: vayupak_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required. Set it in .env.}
+    volumes:
+      - vayupak_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vayupak_app -d vayupak_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - vayupak-dev
+
+  # ------------------------------------------------------------
+  # backend — Vayupak Backend (Node.js/Express API)
+  # ------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=vayupak_db
+      - DB_USER=vayupak_app
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required. Set it in .env.}
+      - STORAGE_ROOT=/app/storage
+      - SNAPSHOT_ROOT=/app/snapshot
+      - NODE_ENV=production
+      - DB_TARGET_MODE=docker
+    volumes:
+      - ${STORAGE_HOST_PATH:?STORAGE_HOST_PATH is required. Set it in .env.}:/app/storage:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://127.0.0.1:3000/api/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - vayupak-dev
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # ------------------------------------------------------------
+  # frontend — Vayupak Frontend (PHP + Apache)
+  # ------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - vayupak-dev
+    ports:
+      - "127.0.0.1:8080:80"
+
+# ------------------------------------------------------------
+# Networks
+# ------------------------------------------------------------
+networks:
+  vayupak-dev:
+    driver: bridge
+
+# ------------------------------------------------------------
+# Volumes
+# ------------------------------------------------------------
+volumes:
+  vayupak_db_data:

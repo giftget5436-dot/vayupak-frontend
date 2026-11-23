@@ -1,0 +1,18 @@
+# Vayupak Snapshot Import Compose Override
+# Extends docker-compose.yml with a read-only Snapshot mount for the backend.
+#
+# This file is used ONLY for the separate snapshot import step. It is NOT
+# part of normal startup (`docker compose up -d` with docker-compose.yml alone
+# does not mount the snapshot directory).
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js
+#
+# Required environment variables (provide via .env):
+#   SNAPSHOT_HOST_PATH — Host path to the directory containing the JSONL snapshot files
+#                        (mounted read-only into the backend container at /app/snapshot)
+
+services:
+  backend:
+    volumes:
+      - ${SNAPSHOT_HOST_PATH:?SNAPSHOT_HOST_PATH is required for snapshot import. Set it in .env.}:/app/snapshot:ro

@@ -1,0 +1,33 @@
+# Backend Dockerfile-specific ignore rules
+# Build context root: monorepo root (C:\dev\ministry-monorepo)
+# Patterns are relative to build context root.
+# Docker resolves this file against the context root when building with backend/Dockerfile.
+
+# Environment and credentials
+backend/.env
+backend/.env.*
+
+# Node modules (all levels)
+backend/node_modules/
+backend/**/node_modules/
+
+# Storage and reports
+backend/storage/
+backend/**/storage/
+backend/Report/
+backend/**/Report/
+
+# Tests
+backend/test/
+backend/**/test/
+
+# Logs and markdown
+backend/**/*.log
+backend/**/*.md
+
+# Git metadata within backend
+backend/.git/
+
+# Docker configuration (not needed at runtime)
+backend/Dockerfile
+backend/Dockerfile.dockerignore

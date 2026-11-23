@@ -1,0 +1,60 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Dependency directories
+node_modules/
+
+# dotenv environment variables (real secrets must never be committed)
+.env
+.env.*
+!.env.example
+
+# Credentials and private keys (scoped to secret directories)
+/secrets/
+/credential/
+/backend/secrets/
+/backend/credential/
+/frontend/secrets/
+/frontend/credential/
+
+# Storage and documents (Canonical Storage — must NOT be committed)
+/storage/
+/backend/storage/
+/frontend/storage/
+
+# Snapshot and Export
+/snapshot/
+/export/
+/backend/snapshot/
+/backend/export/
+
+# Temp files
+*.tmp
+*.temp
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Coverage
+coverage/
+.nyc_output
