@@ -2,13 +2,16 @@
 // Integrated with Vayupak Backend API (http://127.0.0.1:3000/api)
 // Replaces LocalStorage / static JSON with real backend data
 
-const API_BASE_URL = 'http://127.0.0.1:3000/api';
+const API_BASE_URL = new URL('api', window.location.href).pathname.replace(/\/$/, '');
+const IS_VAYUPAK_PORTAL = window.VAYUPAK_PORTAL_MODE === 'vayupak';
 
 let allDocuments = [];
 let currentCategory = 'all';
+let currentSubCategory = 'all';
 let currentSearch = '';
 let currentDept = 'all';
 let currentUrgency = 'all';
+let currentDate = '';
 let currentSort = 'date-desc';
 let currentPage = 1;
 let itemsPerPage = 8;
@@ -19,6 +22,7 @@ let starredIds = new Set(JSON.parse(localStorage.getItem('vayupak_starred') || '
 let showStarredOnly = false;
 let categories = [];
 let departments = [];
+let othersDepartmentCount = 0;
 let isLoading = false;
 let loadError = null;
 
@@ -29,6 +33,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadDocuments();
   setupEventListeners();
   render();
+
+  const docParam = new URLSearchParams(window.location.search).get('doc');
+  if (docParam && !Number.isNaN(Number(docParam))) {
+    await openDocModal(Number(docParam));
+  }
 });
 
 // ============================================================================
@@ -57,23 +66,79 @@ function isValidUrl(url) {
 // Disabled download message for file-type documents when no storage is available
 const DOWNLOAD_UNAVAILABLE_MSG = 'ระบบดาวน์โหลดเอกสารอยู่ระหว่างดำเนินการ';
 
+const THAI_SHORT_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+// Format ISO/Date value into Thai short date "D MMM YYYY" (Buddhist Era)
+function formatThaiShortDate(dateValue) {
+  if (!dateValue) return '';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.getDate();
+  const month = THAI_SHORT_MONTHS[d.getMonth()];
+  const beYear = d.getFullYear() + 543;
+  return `${day} ${month} ${beYear}`;
+}
+
+function formatThaiShortDate2DigitYear(rawDate, fallbackThaiStr = '') {
+  if (rawDate) {
+    const d = new Date(rawDate);
+    if (!Number.isNaN(d.getTime())) {
+      const day = d.getDate();
+      const month = THAI_SHORT_MONTHS[d.getMonth()];
+      const beYear2 = String(d.getFullYear() + 543).slice(-2);
+      return `${day} ${month} ${beYear2}`;
+    }
+  }
+  if (fallbackThaiStr && String(fallbackThaiStr).trim()) {
+    return String(fallbackThaiStr).trim().replace(/\b25(\d{2})\b/, '$1');
+  }
+  return '';
+}
+
 // Map API document response to frontend display format
 function mapDocumentFromApi(doc) {
-  // Format a fallback date display string when date_th is null
-  let dateDisplay = doc.date_th || '';
-  if (!dateDisplay && doc.doc_date) {
-    const d = new Date(doc.doc_date);
-    dateDisplay = d.toLocaleDateString('en-CA'); // YYYY-MM-DD
+  // วันที่แสดงบนการ์ด/ตาราง = วันที่อัปโหลด/เผยแพร่ลงระบบ (ไม่ใช่วันที่ ลว. ของหนังสือ)
+  const uploadRawDate = doc.publish_start || doc.created_at || doc.doc_date || doc.date_file;
+  let isoDate = '';
+  if (uploadRawDate) {
+    const d = new Date(uploadRawDate);
+    if (!Number.isNaN(d.getTime())) {
+      isoDate = d.toLocaleDateString('en-CA'); // YYYY-MM-DD
+    }
+  }
+  const uploadDateDisplay = formatThaiShortDate(uploadRawDate) || doc.date_th || '-';
+
+  // วันที่ ลว. ของหนังสือ (จาก doc_date / date_file / date_th)
+  const letterRawDate = doc.doc_date || doc.date_file || null;
+  const letterDateShort = formatThaiShortDate2DigitYear(letterRawDate, doc.date_th || '');
+
+  let cleanDocNo = (doc.doc_no && doc.doc_no.trim() !== '' && doc.doc_no.trim() !== '-')
+    ? doc.doc_no.trim()
+    : ((doc.number_new && doc.number_new.trim()) || (doc.number_file && doc.number_file.trim() !== '-' && doc.number_file.trim()) || '-');
+
+  if (cleanDocNo !== '-') {
+    cleanDocNo = cleanDocNo
+      .replace(/^(?:ด่วนที่สุด|ด่วนมาก|ด่วน)\s*/g, '')
+      .trim() || cleanDocNo;
+  }
+
+  let docNoWithDate = cleanDocNo;
+  if (cleanDocNo !== '-' && letterDateShort && !/ลว\.?/.test(cleanDocNo)) {
+    docNoWithDate = `${cleanDocNo} ลว. ${letterDateShort}`;
+  } else if (cleanDocNo === '-' && letterDateShort) {
+    docNoWithDate = `ลว. ${letterDateShort}`;
   }
 
   return {
     id: doc.id,
-    doc_no: doc.doc_no,
+    doc_no: cleanDocNo,
+    doc_no_display: docNoWithDate,
+    letter_date_short: letterDateShort,
     title: doc.title,
     category: doc.category,
-    date: dateDisplay,
-    date_th: dateDisplay,
-    department: doc.department,
+    date: isoDate || uploadDateDisplay,
+    date_th: uploadDateDisplay,
+    department: (doc.department && String(doc.department).trim()) ? String(doc.department).trim() : 'ไม่ระบุ',
     urgency: doc.urgency,
     is_pinned: doc.is_pinned,
     file_name: doc.filename,
@@ -82,22 +147,163 @@ function mapDocumentFromApi(doc) {
     file_size: formatFileSize(doc.size),
     views: doc.views,
     downloads: doc.downloads,
-    description: doc.description,
+    description: doc.description || doc.text || doc.note || '',
     period: doc.period,
     doc_type: doc.doc_type,
     link_url: doc.link_url,
-    is_published: doc.is_published
+    is_published: doc.is_published,
+    uploader_name: doc.uploader_name || null
   };
+}
+
+const MAIN_CATEGORY_CONFIG = [
+  {
+    key: 'ประกาศ/คำสั่ง',
+    label: 'ประกาศ/คำสั่ง',
+    icon: 'fa-solid fa-scroll text-xs text-sky-600',
+    subCategories: [
+      'มติคณะรัฐมนตรี',
+      'ระเบียบ : กระทรวงการคลัง',
+      'คำสั่ง/ประกาศ/หนังสือเวียน',
+      'คำสั่งมอบหมายและมอบอำนาจ',
+      'ระเบียบ : สำนักนายกรัฐมนตรี',
+      'ระเบียบและข้อบังคับต่างๆ',
+      'ระเบียบ',
+      'กฎกระทรวงแบ่งส่วนราชการ พ.ศ.2551',
+      'ระเบียบ  : หน่วยงานอื่น',
+      'PDPA',
+      'กฎหมายไอซีที',
+      'รัฐธรรมนูญ พ.ศ.๒๕๕๐',
+      'ประกาศ/คำสั่ง'
+    ]
+  },
+  {
+    key: 'แต่งตั้งคณะกรรมการ',
+    label: 'แต่งตั้งคณะกรรมการ',
+    icon: 'fa-solid fa-users-gear text-xs text-amber-600',
+    subCategories: [
+      'แต่งตั้ง/โยกย้าย',
+      'เลื่อนตำแหน่ง/เงินเดือน',
+      'ค.ต.ป. ประจำกระทรวงการคลัง',
+      'ส่วนตรวจสอบภายในระดับกระทรวง',
+      'การบรรจุ แต่งตั้ง',
+      'แต่งตั้งคณะกรรมการ'
+    ]
+  },
+  {
+    key: 'ฝึกอบรม/สัมมนา',
+    label: 'ฝึกอบรม/สัมมนา',
+    icon: 'fa-solid fa-graduation-cap text-xs text-royal-500',
+    subCategories: [
+      'หลักสูตรฝึกอบรมทั่วไป',
+      'ฝึกอบรม/สัมมนา',
+      'ฝึกอบรมด้าน ICT',
+      'ปาฐกถาผู้บริหารระดับสูง'
+    ]
+  },
+  {
+    key: 'หนังสือเวียนทั่วไป',
+    label: 'หนังสือเวียนทั่วไป',
+    icon: 'fa-regular fa-newspaper text-xs text-slate-500',
+    subCategories: [
+      'ทั่วไป',
+      'แถลงข่าว',
+      'ข่าวการประชุมคณะรัฐมนตรี',
+      'แบบฟอร์มสหกรณ์ออมทรัพย์กระทรวงการคลัง',
+      'แบบรายงานผลการประเมินตนเอง',
+      'หนังสือเวียน',
+      'แบบฟอร์ม',
+      'ข่าวเศรษฐกิจประจำวัน',
+      'สมุดโทรศัพท์',
+      'หนังสือเวียนทั่วไป'
+    ]
+  }
+];
+
+const VAYUPAK_CATEGORY_CONFIG = [
+  {
+    key: 'ประกาศ/คำสั่ง',
+    label: 'ประกาศ/คำสั่ง',
+    icon: 'fa-solid fa-scroll text-xs text-amber-600',
+    hasSubMenu: true,
+    subCategories: [
+      'แต่งตั้ง/โยกย้าย',
+      'เลื่อนตำแหน่ง/เงินเดือน',
+      'คำสั่ง/ประกาศ/หนังสือเวียน',
+      'คำสั่งมอบหมายและมอบอำนาจ',
+      'ประกาศ/คำสั่ง',
+      'แต่งตั้งคณะกรรมการ'
+    ],
+    featuredSubs: [
+      { value: 'แต่งตั้ง/โยกย้าย', label: 'แต่งตั้ง/โยกย้าย' },
+      { value: 'เลื่อนตำแหน่ง/เงินเดือน', label: 'เลื่อนตำแหน่ง/เงินเดือน' },
+      { value: 'คำสั่ง/ประกาศ/หนังสือเวียน', label: 'คำสั่ง/ประกาศ/หนังสือเวียน' },
+      { value: 'คำสั่งมอบหมายและมอบอำนาจ', label: 'คำสั่งมอบหมายและมอบอำนาจ' }
+    ]
+  },
+  {
+    key: 'มติคณะรัฐมนตรี',
+    label: 'มติคณะรัฐมนตรี',
+    icon: 'fa-solid fa-landmark text-xs text-royal-600',
+    subCategories: ['มติคณะรัฐมนตรี']
+  },
+  {
+    key: 'ระเบียบ',
+    label: 'ระเบียบ',
+    icon: 'fa-solid fa-scale-balanced text-xs text-sky-600',
+    hasSubMenu: true,
+    subCategories: [
+      'ระเบียบ : กระทรวงการคลัง',
+      'ระเบียบ : สำนักนายกรัฐมนตรี',
+      'ระเบียบ  : หน่วยงานอื่น',
+      'ระเบียบ'
+    ],
+    featuredSubs: [
+      { value: 'ระเบียบ : กระทรวงการคลัง', label: 'กระทรวงการคลัง' },
+      { value: 'ระเบียบ : สำนักนายกรัฐมนตรี', label: 'สำนักนายกรัฐมนตรี' },
+      { value: 'ระเบียบ  : หน่วยงานอื่น', label: 'หน่วยงานอื่น' }
+    ]
+  },
+  {
+    key: 'ทั่วไป',
+    label: 'ทั่วไป',
+    icon: 'fa-regular fa-newspaper text-xs text-slate-600',
+    subCategories: ['ทั่วไป', 'หนังสือเวียนทั่วไป', 'หนังสือเวียน']
+  }
+];
+
+const ACTIVE_CATEGORY_CONFIG = IS_VAYUPAK_PORTAL ? VAYUPAK_CATEGORY_CONFIG : MAIN_CATEGORY_CONFIG;
+const VAYUPAK_ALL_SUBCATEGORIES = VAYUPAK_CATEGORY_CONFIG.flatMap(g => g.subCategories);
+
+function getMainGroupForSubCategory(subName) {
+  return ACTIVE_CATEGORY_CONFIG.find(g => g.subCategories.includes(subName)) || null;
+}
+
+function getEffectiveCategoryParam() {
+  if (currentSubCategory && currentSubCategory !== 'all') {
+    return currentSubCategory;
+  }
+  if (currentCategory && currentCategory !== 'all') {
+    const group = ACTIVE_CATEGORY_CONFIG.find(g => g.key === currentCategory);
+    if (group) return group.subCategories.join('|');
+    return currentCategory;
+  }
+  if (IS_VAYUPAK_PORTAL) {
+    return VAYUPAK_ALL_SUBCATEGORIES.join('|');
+  }
+  return 'all';
 }
 
 // Load categories from backend API
 async function loadCategories() {
   try {
-    const res = await fetch(`${API_BASE_URL}/categories`);
+    const qs = IS_VAYUPAK_PORTAL ? '?vayupak_only=true' : '';
+    const res = await fetch(`${API_BASE_URL}/categories${qs}`);
     if (res.ok) {
       const data = await res.json();
       categories = data.data || [];
       renderCategoryTabs();
+      renderSubCategoryFilter();
     }
   } catch (err) {
     console.error('loadCategories error:', err.message);
@@ -107,10 +313,16 @@ async function loadCategories() {
 // Load departments from backend API
 async function loadDepartments() {
   try {
-    const res = await fetch(`${API_BASE_URL}/departments`);
+    const params = new URLSearchParams();
+    if (IS_VAYUPAK_PORTAL) params.set('vayupak_only', 'true');
+    const effCat = typeof getEffectiveCategoryParam === 'function' ? getEffectiveCategoryParam() : 'all';
+    if (effCat && effCat !== 'all') params.set('category', effCat);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${API_BASE_URL}/departments${qs}`);
     if (res.ok) {
       const data = await res.json();
       departments = data.data || [];
+      othersDepartmentCount = Number(data.others_count) || 0;
       renderDepartmentFilter();
     }
   } catch (err) {
@@ -120,6 +332,7 @@ async function loadDepartments() {
 
 // Load documents from backend API with current filters
 async function loadDocuments() {
+  loadDepartments();
   isLoading = true;
   loadError = null;
   renderLoadingState();
@@ -129,12 +342,16 @@ async function loadDocuments() {
       page: currentPage,
       limit: itemsPerPage,
       search: currentSearch,
-      category: currentCategory,
-      department: currentDept,
+      category: getEffectiveCategoryParam(),
+      department: getEffectiveDepartmentParam(),
       urgency: currentUrgency,
+      date: currentDate,
       sort: currentSort,
       published: 'true'
     });
+    if (IS_VAYUPAK_PORTAL) {
+      params.set('vayupak_only', 'true');
+    }
 
     const res = await fetch(`${API_BASE_URL}/documents?${params}`);
 
@@ -150,8 +367,7 @@ async function loadDocuments() {
       totalPages = data.pagination?.total_pages || 1;
       currentPage = data.pagination?.current_page || 1;
 
-      // Update category counter chips
-      updateCategoryCounters();
+      // Re-render category tabs with accurate counts
       renderCategoryTabs();
 
       isLoading = false;
@@ -167,26 +383,32 @@ async function loadDocuments() {
   }
 }
 
-// Render category tabs dynamically from API
+// Render main category tabs dynamically with accurate grouped counts
 function renderCategoryTabs() {
   const container = document.querySelector('.overflow-x-auto.scrollbar-none');
   if (!container) return;
+
+  const countByName = new Map(categories.map(c => [c.name, Number(c.doc_count) || 0]));
+  const allCount = IS_VAYUPAK_PORTAL
+    ? VAYUPAK_ALL_SUBCATEGORIES.reduce((sum, sub) => sum + (countByName.get(sub) || 0), 0)
+    : (categories.reduce((sum, cat) => sum + (Number(cat.doc_count) || 0), 0) || totalItems);
 
   let html = `
     <button data-category="all" class="tab-btn importance-tab ${currentCategory === 'all' ? 'active' : ''} text-xs sm:text-sm">
       <i class="fa-solid fa-layer-group text-xs text-royal-600"></i>
       <span>หนังสือเวียนทั้งหมด</span>
-      <span class="counter-chip" data-counter-category="all">${totalItems}</span>
+      <span class="counter-chip" data-counter-category="all">${allCount.toLocaleString()}</span>
     </button>
   `;
 
-  categories.forEach(cat => {
-    const isActive = currentCategory === cat.name;
+  ACTIVE_CATEGORY_CONFIG.forEach(group => {
+    const isActive = currentCategory === group.key;
+    const groupCount = group.subCategories.reduce((sum, sub) => sum + (countByName.get(sub) || 0), 0);
     html += `
-      <button data-category="${cat.name}" class="tab-btn importance-tab ${isActive ? 'active' : ''} text-xs sm:text-sm">
-        <i class="fa-solid fa-scroll text-xs text-sky-600"></i>
-        <span>${cat.name}</span>
-        <span class="counter-chip" data-counter-category="${cat.name}">0</span>
+      <button data-category="${group.key}" class="tab-btn importance-tab ${isActive ? 'active' : ''} text-xs sm:text-sm">
+        <i class="${group.icon}"></i>
+        <span>${group.label}</span>
+        <span class="counter-chip" data-counter-category="${group.key}">${groupCount.toLocaleString()}</span>
       </button>
     `;
   });
@@ -199,33 +421,198 @@ function renderCategoryTabs() {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       currentCategory = btn.dataset.category;
+      currentSubCategory = 'all';
       currentPage = 1;
 
-      const label = document.getElementById('active-category-label');
-      if (label) {
-        const catName = currentCategory === 'all' ? 'หนังสือเวียนทั้งหมด' : currentCategory;
-        label.textContent = `หมวด: ${catName}`;
-      }
+      renderCircularSubTabs();
+      renderSubCategoryFilter();
+      updateActiveCategoryLabel();
+      loadDocuments();
+    });
+  });
+
+  renderCircularSubTabs();
+}
+
+function renderCircularSubTabs() {
+  const bar = document.getElementById('circular-sub-tabs');
+  const inner = document.getElementById('circular-sub-tabs-inner');
+  if (!bar || !inner) return;
+
+  if (!IS_VAYUPAK_PORTAL) {
+    bar.classList.add('hidden');
+    return;
+  }
+
+  const group = ACTIVE_CATEGORY_CONFIG.find(g => g.key === currentCategory);
+  if (!group || !Array.isArray(group.featuredSubs) || group.featuredSubs.length === 0) {
+    bar.classList.add('hidden');
+    inner.innerHTML = '';
+    return;
+  }
+
+  const countByName = new Map(categories.map(c => [c.name, Number(c.doc_count) || 0]));
+  const totalGroup = group.subCategories.reduce((sum, sub) => sum + (countByName.get(sub) || 0), 0);
+
+  let html = `
+    <span class="text-[11px] font-semibold text-slate-600 mr-1 whitespace-nowrap">หมวดย่อย (${group.label}):</span>
+    <button type="button" data-subcat="all" class="px-3 py-1 rounded-md text-xs font-semibold transition whitespace-nowrap border ${currentSubCategory === 'all' ? 'bg-[#1a4999] text-white border-[#1a4999]' : 'bg-white text-slate-700 border-slate-300 hover:border-[#1a4999] hover:text-[#153c7d]'}">
+      ทั้งหมด <span class="opacity-80 font-mono text-[10.5px]">(${totalGroup.toLocaleString()})</span>
+    </button>
+  `;
+
+  group.featuredSubs.forEach(sub => {
+    const cnt = countByName.get(sub.value) || 0;
+    const active = currentSubCategory === sub.value;
+    html += `
+      <button type="button" data-subcat="${sub.value}" class="px-3 py-1 rounded-md text-xs font-semibold transition whitespace-nowrap border ${active ? 'bg-[#1a4999] text-white border-[#1a4999]' : 'bg-white text-slate-700 border-slate-300 hover:border-[#1a4999] hover:text-[#153c7d]'}">
+        ${sub.label} <span class="opacity-80 font-mono text-[10.5px]">(${cnt.toLocaleString()})</span>
+      </button>
+    `;
+  });
+
+  inner.innerHTML = html;
+  bar.classList.remove('hidden');
+
+  inner.querySelectorAll('button[data-subcat]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentSubCategory = btn.dataset.subcat || 'all';
+      currentPage = 1;
+      renderCircularSubTabs();
+      renderSubCategoryFilter();
+      updateActiveCategoryLabel();
       loadDocuments();
     });
   });
 }
 
-// Render department filter dropdown dynamically from API
+function updateActiveCategoryLabel() {
+  const label = document.getElementById('active-category-label');
+  if (!label) return;
+  const mainName = currentCategory === 'all' ? 'หนังสือเวียนทั้งหมด' : currentCategory;
+  if (currentSubCategory && currentSubCategory !== 'all') {
+    const group = ACTIVE_CATEGORY_CONFIG.find(g => g.key === currentCategory);
+    const matchedSub = group && group.featuredSubs ? group.featuredSubs.find(s => s.value === currentSubCategory) : null;
+    const subLabel = matchedSub ? matchedSub.label : currentSubCategory;
+    label.textContent = `หมวด: ${mainName} > ${subLabel}`;
+  } else {
+    label.textContent = `หมวด: ${mainName}`;
+  }
+}
+
+// Render sub-category dropdown filtered by the active main category
+function renderSubCategoryFilter() {
+  const select = document.getElementById('subcategory-filter');
+  if (!select) return;
+
+  const group = ACTIVE_CATEGORY_CONFIG.find(g => g.key === currentCategory);
+  const orderList = group
+    ? group.subCategories
+    : (IS_VAYUPAK_PORTAL ? VAYUPAK_ALL_SUBCATEGORIES : []);
+  const allowedSet = orderList.length > 0 ? new Set(orderList) : null;
+  const visibleCats = allowedSet ? categories.filter(c => allowedSet.has(c.name)) : [...categories];
+  if (orderList.length > 0) {
+    visibleCats.sort((a, b) => {
+      const ia = orderList.indexOf(a.name);
+      const ib = orderList.indexOf(b.name);
+      return (ia === -1 ? 9999 : ia) - (ib === -1 ? 9999 : ib);
+    });
+  }
+
+  select.innerHTML = '';
+  const defaultOpt = document.createElement('option');
+  defaultOpt.value = 'all';
+  defaultOpt.textContent = group ? `เรื่องย่อย (${group.label}): ทั้งหมด` : 'เรื่องย่อย: ทั้งหมด';
+  select.appendChild(defaultOpt);
+
+  const labelMap = new Map();
+  if (group && Array.isArray(group.featuredSubs)) {
+    group.featuredSubs.forEach(s => labelMap.set(s.value, s.label));
+  }
+
+  visibleCats.forEach(cat => {
+    const option = document.createElement('option');
+    option.value = cat.name;
+    const displayName = labelMap.get(cat.name) || cat.name;
+    option.textContent = `${displayName} (${(Number(cat.doc_count) || 0).toLocaleString()})`;
+    select.appendChild(option);
+  });
+
+  select.value = visibleCats.some(c => c.name === currentSubCategory) ? currentSubCategory : 'all';
+}
+
+let smallDeptsParam = '';
+
+function getEffectiveDepartmentParam() {
+  if (currentDept === '__SMALL_OTHERS__') {
+    return '__SMALL_OTHERS__';
+  }
+  if (currentDept === '__UNSPECIFIED__' || currentDept === '__OTHERS__') {
+    return '__UNSPECIFIED__';
+  }
+  return currentDept;
+}
+
+// Render department filter dropdown dynamically directly from backend departments table;
+// departments with <= 5 docs are grouped under อื่นๆ, and documents without a department go under ไม่ระบุ
 function renderDepartmentFilter() {
   const select = document.getElementById('dept-filter');
   if (!select) return;
 
-  const allOption = select.querySelector('option[value="all"]');
   select.innerHTML = '';
-  if (allOption) select.appendChild(allOption);
+  const allOption = document.createElement('option');
+  allOption.value = 'all';
+  allOption.textContent = 'ทุกหน่วยงาน';
+  select.appendChild(allOption);
 
+  // Deduplicate by trimmed department name and sum doc_count
+  const merged = new Map();
   departments.forEach(dept => {
+    const name = (dept.name || '').trim();
+    if (!name) return;
+    const count = Number(dept.doc_count) || 0;
+    merged.set(name, (merged.get(name) || 0) + count);
+  });
+
+  const majorDepts = [];
+  const smallDeptNames = [];
+  let smallDeptsCount = 0;
+
+  Array.from(merged.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'th'))
+    .forEach(([name, count]) => {
+      if (count <= 5) {
+        smallDeptNames.push(name);
+        smallDeptsCount += count;
+      } else {
+        majorDepts.push([name, count]);
+      }
+    });
+
+  smallDeptsParam = smallDeptNames.join('|');
+
+  majorDepts.forEach(([name, count]) => {
     const option = document.createElement('option');
-    option.value = dept.name;
-    option.textContent = dept.name;
+    option.value = name;
+    option.textContent = `${name} (${count.toLocaleString()})`;
     select.appendChild(option);
   });
+
+  if (smallDeptsCount > 0) {
+    const smallOthersOption = document.createElement('option');
+    smallOthersOption.value = '__SMALL_OTHERS__';
+    smallOthersOption.textContent = `อื่นๆ (${smallDeptsCount.toLocaleString()})`;
+    select.appendChild(smallOthersOption);
+  }
+
+  if (othersDepartmentCount > 0) {
+    const unspecifiedOption = document.createElement('option');
+    unspecifiedOption.value = '__UNSPECIFIED__';
+    unspecifiedOption.textContent = `ไม่ระบุ (${othersDepartmentCount.toLocaleString()})`;
+    select.appendChild(unspecifiedOption);
+  }
+
+  select.value = Array.from(select.options).some(o => o.value === currentDept) ? currentDept : 'all';
 }
 
 // Update category counter chips based on current results
@@ -291,26 +678,35 @@ function renderErrorState() {
 // Filter & Sort Helpers
 // ============================================================================
 
-function getUrgencyBadge(urgency) {
+function getUrgencyBadge(urgency, showNormal = false) {
   if (urgency === 'ด่วนที่สุด') {
-    return `<span class="badge-urgent-highest px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping"></span> ด่วนที่สุด</span>`;
+    return `<span class="badge-urgent-highest px-2 py-0.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1"><i class="fa-solid fa-circle-exclamation text-[#991b1b] text-[10px]"></i> ด่วนที่สุด</span>`;
   } else if (urgency === 'ด่วนมาก') {
-    return `<span class="badge-urgent-high px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span> ด่วนมาก</span>`;
+    return `<span class="badge-urgent-high px-2 py-0.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1"><i class="fa-solid fa-triangle-exclamation text-[#9a3412] text-[10px]"></i> ด่วนมาก</span>`;
   } else if (urgency === 'ด่วน') {
-    return `<span class="badge-urgent-medium px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-yellow-500"></span> ด่วน</span>`;
+    return `<span class="badge-urgent-medium px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1"><i class="fa-regular fa-clock text-[#854d0e] text-[10px]"></i> ด่วน</span>`;
   }
-  return `<span class="badge-normal px-2 py-0.5 rounded-md text-[11px] font-normal">ปกติ</span>`;
+  return showNormal ? `<span class="badge-normal px-2.5 py-0.5 rounded-full text-[11px] font-medium">ปกติ</span>` : '';
 }
 
-function getCategoryBadge(cat) {
-  const map = {
-    'ประกาศ/คำสั่ง': 'text-purple-700 bg-purple-50 border-purple-200',
-    'แต่งตั้งคณะกรรมการ': 'text-amber-800 bg-amber-50 border-amber-200',
-    'ฝึกอบรม/สัมมนา': 'text-cyan-800 bg-cyan-50 border-cyan-200',
-    'หนังสือเวียนทั่วไป': 'text-slate-600 bg-slate-50 border-slate-200'
-  };
-  const cls = map[cat] || 'text-slate-600 bg-slate-50 border-slate-200';
-  return `<span class="text-[11px] px-2 py-0.5 rounded-md border font-medium ${cls}">${cat}</span>`;
+function getCategoryBadge(cat, boxed = false) {
+  if (!cat) return '';
+  let dotCls = 'bg-slate-400';
+  if (cat.includes('คำสั่ง') || cat.includes('ประกาศ') || cat.includes('มอบหมาย') || cat.includes('กฏหมาย') || cat.includes('กฎหมาย')) {
+    dotCls = 'bg-[#2554a3]';
+  } else if (cat.includes('ระเบียบ') || cat.includes('มติคณะรัฐมนตรี') || cat.includes('กฎกระทรวง')) {
+    dotCls = 'bg-sky-500';
+  } else if (cat.includes('แต่งตั้ง') || cat.includes('เลื่อนตำแหน่ง') || cat.includes('บรรจุ')) {
+    dotCls = 'bg-amber-500';
+  } else if (cat.includes('ฝึกอบรม') || cat.includes('สัมมนา')) {
+    dotCls = 'bg-indigo-400';
+  } else if (cat.includes('ข่าว') || cat.includes('แถลงข่าว')) {
+    dotCls = 'bg-emerald-500';
+  }
+  if (boxed) {
+    return `<span class="inline-flex items-center gap-1.5 text-xs text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg font-medium"><span class="w-1.5 h-1.5 rounded-full ${dotCls} flex-shrink-0"></span><span>${cat}</span></span>`;
+  }
+  return `<span class="inline-flex items-center gap-1.5 text-xs text-slate-500 font-medium"><span class="w-1.5 h-1.5 rounded-full ${dotCls} flex-shrink-0"></span><span>${cat}</span></span>`;
 }
 
 // ============================================================================
@@ -396,7 +792,7 @@ function renderTableView(items, container) {
           ${doc.date_th}
         </td>
         <td class="py-3 px-3 whitespace-nowrap font-mono text-blue-700 font-medium">
-          ${doc.doc_no}
+          ${doc.doc_no_display || doc.doc_no}
         </td>
         <td class="py-3 px-4 font-doc text-slate-900 font-medium leading-snug hover:text-blue-700">
           <div class="line-clamp-2">${doc.title}</div>
@@ -420,7 +816,7 @@ function renderTableView(items, container) {
             <a href="${doc.link_url}" target="_blank" rel="noopener noreferrer" title="เปิดลิงก์ภายนอก" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white rounded-lg transition border border-emerald-200 inline-flex items-center gap-1 font-semibold text-xs">
               <i class="fa-solid fa-arrow-up-right-from-square"></i> ลิงก์
             </a>
-          ` : doc.doc_type === 'file' ? `
+          ` : (doc.doc_type === 'file' || doc.doc_type === 'both') ? `
             <button onclick="downloadDoc(${doc.id}, event)" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white rounded-lg transition border border-emerald-200 inline-flex items-center gap-1 font-semibold text-xs" title="ดาวน์โหลดไฟล์">
               <i class="fa-solid fa-file-pdf"></i>
             </button>
@@ -445,93 +841,115 @@ function renderTableView(items, container) {
 
 // Render List View
 function renderListView(items, container) {
-  let html = `<div class="space-y-3">`;
+  let html = `<div class="space-y-3.5">`;
 
   items.forEach(doc => {
     const isStarred = starredIds.has(doc.id);
-    const urgencyBadge = getUrgencyBadge(doc.urgency);
-    const categoryBadge = getCategoryBadge(doc.category);
-    const dateParts = doc.date_th ? doc.date_th.split(' ') : ['', '', '2569'];
-    const dayMonth = `${dateParts[0]} ${dateParts[1]}`;
-    const year = dateParts[2] || '2569';
+    const urgencyBadge = getUrgencyBadge(doc.urgency, false);
+    const categoryBadge = getCategoryBadge(doc.category, false);
+    const dateParts = doc.date_th ? doc.date_th.trim().split(/\s+/) : [];
+    const dayNum = dateParts[0] || '-';
+    const monthShort = dateParts.length >= 2 ? dateParts[1] : '';
+    const year = dateParts[2] || '';
+    const hasDocNo = Boolean(doc.doc_no_display && doc.doc_no_display !== '-');
 
     html += `
-      <div class="doc-card-modern rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 cursor-pointer group shadow-2xs" onclick="openDocModal(${doc.id})">
+      <div class="doc-card-modern rounded-xl p-4 sm:px-6 sm:py-4.5 flex flex-col sm:flex-row items-stretch sm:items-stretch justify-between gap-4 sm:gap-6 cursor-pointer group" onclick="openDocModal(${doc.id})">
 
-        <div class="flex items-start gap-4 flex-1 min-w-0">
+        <div class="flex items-stretch gap-4 sm:gap-5 flex-1 min-w-0">
 
-          <div class="flex-shrink-0 flex flex-col items-center justify-center w-14 sm:w-16 h-14 sm:h-16 rounded-2xl bg-gradient-to-b from-blue-50 to-sky-50/70 border border-sky-200 text-center group-hover:border-sky-400 transition">
-            <span class="text-xs sm:text-sm font-bold text-royal-700 font-en tracking-tight leading-tight">${dayMonth}</span>
-            <span class="text-[10px] text-sky-600 font-mono mt-0.5">${year}</span>
+          <!-- Formal Official Date Box (Deep Slate-Royal Navy Strip + Crisp White Body) -->
+          <div class="flex-shrink-0 flex flex-col w-16 sm:w-[72px] min-h-[76px] rounded-lg overflow-hidden border border-slate-300/90 bg-white text-center shadow-2xs self-stretch">
+            <div class="bg-[#1e3b70] text-white border-b border-[#162d57] text-[11px] font-mono font-bold py-1 tracking-wide leading-none">${year || 'พ.ศ.'}</div>
+            <div class="py-2 px-1.5 flex flex-col items-center justify-center flex-1">
+              <span class="text-lg sm:text-xl font-bold text-[#1e3b70] font-en leading-none">${dayNum}</span>
+              ${monthShort ? `<span class="text-xs font-medium text-slate-500 mt-1 leading-none">${monthShort}</span>` : ''}
+            </div>
           </div>
 
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-2 flex-wrap mb-1.5">
-              <span onclick="copyDocNo('${doc.doc_no}', event)" title="คลิกเพื่อคัดลอกเลขที่หนังสือ" class="text-[11px] font-mono text-royal-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-md hover:bg-sky-100 transition flex items-center gap-1 font-medium">
-                <span>${doc.doc_no}</span>
-                <i class="fa-regular fa-copy text-[10px] text-sky-600"></i>
-              </span>
-              ${urgencyBadge}
-              ${categoryBadge}
-              ${doc.is_pinned ? `<span class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium"><i class="fa-solid fa-thumbtack text-[10px] text-amber-500"></i>ปักหมุด</span>` : ''}
-              ${doc.period ? `
-                <span class="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 px-2.5 py-0.5 rounded-lg flex items-center gap-1.5 font-medium shadow-2xs" title="กำหนดการ / ระยะเวลากิจกรรม">
-                  <i class="fa-regular fa-calendar-days text-[11px] text-amber-600"></i>
-                  <span>กำหนดการ: <strong>${doc.period}</strong></span>
-                </span>
-              ` : ''}
-            </div>
+          <div class="flex-1 min-w-0 flex flex-col justify-center">
+            <!-- Line 1: Calm Minimal Header Strip (Doc No + Optional Urgent/Pinned) -->
+            ${(hasDocNo || urgencyBadge || (!IS_VAYUPAK_PORTAL && doc.is_pinned) || (doc.period && String(doc.period).trim() && String(doc.period).trim() !== '-')) ? `
+              <div class="flex items-center gap-2.5 flex-wrap mb-1.5">
+                ${hasDocNo ? `
+                  <span onclick="copyDocNo('${doc.doc_no_display.replace(/'/g, "\\'")}', event)" title="คลิกเพื่อคัดลอกเลขที่หนังสือ" class="inline-flex items-center gap-1.5 text-xs font-mono text-[#075985] bg-[#e0f2fe] hover:bg-[#bae6fd] border border-[#bae6fd] hover:border-[#7dd3fc] px-2.5 py-0.5 rounded-md transition font-semibold">
+                    <span>${doc.doc_no_display}</span>
+                    <i class="fa-regular fa-copy text-[10px] text-[#0284c7] group-hover:text-[#075985] transition"></i>
+                  </span>
+                ` : ''}
+                ${urgencyBadge}
+                ${(!IS_VAYUPAK_PORTAL && doc.is_pinned) ? `<span class="inline-flex items-center gap-1 text-[11px] text-[#9e7420] font-semibold" title="ปักหมุด"><i class="fa-solid fa-thumbtack text-[10px] text-[#c5983b]"></i><span>ปักหมุด</span></span>` : ''}
+                ${(doc.period && String(doc.period).trim() && String(doc.period).trim() !== '-') ? `
+                  <span class="inline-flex items-center gap-1.5 text-[11px] text-[#991b1b] bg-red-50/70 px-2 py-0.5 rounded-md font-medium" title="กำหนดการ / ระยะเวลากิจกรรม">
+                    <i class="fa-regular fa-calendar-days text-[10.5px] text-[#b91c1c]"></i>
+                    <span>กำหนดการ: <strong>${doc.period}</strong></span>
+                  </span>
+                ` : ''}
+              </div>
+            ` : ''}
 
-            <h3 class="text-sm sm:text-base font-semibold text-slate-800 group-hover:text-royal-600 transition font-doc leading-relaxed">
+            <!-- Line 2: Clear Document Title -->
+            <h3 class="text-[15px] sm:text-[16px] font-bold text-slate-800 group-hover:text-[#153c7d] transition font-doc leading-relaxed">
               ${doc.title}
             </h3>
 
-            <div class="flex items-center gap-3 mt-1.5 text-xs text-slate-500 flex-wrap">
-              <span class="flex items-center gap-1.5 text-slate-700 font-medium">
-                <i class="fa-regular fa-building text-sky-600"></i>
-                <span>${doc.department}</span>
+            <!-- Line 3: Calm Metadata Line (Department • Category • Stats) -->
+            <div class="flex items-center gap-2.5 mt-2 text-xs text-slate-500 flex-wrap">
+              <span class="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+                <i class="fa-regular fa-building text-slate-400 text-[11px]"></i>
+                <span>${doc.department || '-'}</span>
               </span>
+              ${categoryBadge ? `<span class="text-slate-300">•</span>${categoryBadge}` : ''}
               <span class="text-slate-300">•</span>
-              <span class="text-slate-500">
-                <i class="fa-regular fa-file text-slate-400 mr-1"></i>${doc.file_size || 'PDF'}
+              <span class="text-slate-500">${doc.file_size || 'PDF'}</span>
+              <span class="text-slate-300 hidden sm:inline">•</span>
+              <span class="text-slate-500 hidden sm:inline-flex items-center gap-1">
+                <i class="fa-regular fa-eye text-[11px] text-slate-400"></i>${doc.views || 0}
               </span>
-              <span class="text-slate-300">•</span>
-              <span class="text-slate-500">
-                <i class="fa-regular fa-eye text-slate-400 mr-1"></i>${doc.views || 0}
-              </span>
-              <span class="text-slate-300">•</span>
-              <span class="text-slate-500">
-                <i class="fa-solid fa-download text-slate-400 mr-1"></i>${doc.downloads || 0}
+              <span class="text-slate-300 hidden sm:inline">•</span>
+              <span class="text-slate-500 hidden sm:inline-flex items-center gap-1">
+                <i class="fa-solid fa-download text-[10px] text-slate-400"></i>${doc.downloads || 0}
               </span>
             </div>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 self-end sm:self-center flex-shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 w-full sm:w-auto justify-end" onclick="event.stopPropagation()">
-          <button onclick="toggleStar(${doc.id}, event)" title="${isStarred ? 'เลิกบันทึกรายการโปรด' : 'บันทึกรายการโปรด'}" class="star-btn ${isStarred ? 'starred' : 'text-slate-300 hover:text-amber-400'} p-2 rounded-xl text-base transition">
-            <i class="${isStarred ? 'fa-solid' : 'fa-regular'} fa-star"></i>
-          </button>
-
-          <button onclick="openDocModal(${doc.id})" title="เปิดดูรายละเอียด" class="px-3.5 py-1.5 text-xs text-slate-700 hover:text-royal-700 bg-white hover:bg-sky-50 font-medium rounded-xl transition border border-slate-200 hover:border-sky-300">
-            ดูข้อมูล
-          </button>
-
-          ${doc.doc_type === 'link' && isValidUrl(doc.link_url) ? `
-            <a href="${doc.link_url}" target="_blank" rel="noopener noreferrer" class="px-4 py-1.5 text-xs bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-medium rounded-xl transition flex items-center gap-1.5 shadow-2xs whitespace-nowrap" title="เปิดลิงก์ภายนอก">
-              <i class="fa-solid fa-arrow-up-right-from-square text-teal-100 text-[11px]"></i>
-              <span>เปิดลิงก์</span>
-            </a>
-          ` : doc.doc_type === 'file' ? `
-            <button onclick="downloadDoc(${doc.id}, event)" class="px-4 py-1.5 text-xs bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white font-medium rounded-xl transition flex items-center gap-1.5 shadow-2xs whitespace-nowrap" title="ดาวน์โหลดไฟล์">
-              <i class="fa-solid fa-file-pdf text-emerald-700"></i>
-              <span class="text-emerald-700">ดาวน์โหลด</span>
+        <div class="flex flex-col items-end justify-center gap-1.5 self-end sm:self-center flex-shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-slate-100 w-full sm:w-auto" onclick="event.stopPropagation()">
+          <div class="flex items-center gap-2 justify-end">
+            <button onclick="openAiSummaryModal(${doc.id}, event)" title="อ่านสรุปใจความสำคัญจากเอกสาร (AI / OCR)" class="px-3.5 py-1.5 text-xs text-white bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-600 hover:from-cyan-600 hover:via-sky-600 hover:to-indigo-700 font-semibold rounded-lg transition shadow-md shadow-sky-500/35 ring-1 ring-sky-400/50 flex items-center gap-1.5 whitespace-nowrap">
+              <i class="fa-solid fa-wand-magic-sparkles text-amber-300 text-[11px]"></i>
+              <span>AI สรุป</span>
             </button>
-          ` : `
-            <button disabled class="px-4 py-1.5 text-xs bg-slate-200 text-slate-400 font-medium rounded-xl flex items-center gap-1.5 shadow-2xs whitespace-nowrap" title="ลิงก์ไม่ถูกต้อง">
-              <i class="fa-solid fa-arrow-up-right-from-square text-slate-400"></i>
-              <span class="text-slate-400">ลิงก์ไม่ถูกต้อง</span>
-            </button>
-          `}
+
+            ${doc.doc_type === 'link' && isValidUrl(doc.link_url) ? `
+              <a href="${doc.link_url}" target="_blank" rel="noopener noreferrer" class="px-4 py-1.5 text-xs bg-[#1a4999] hover:bg-[#13397a] text-white font-semibold rounded-lg transition flex items-center gap-1.5 shadow-2xs whitespace-nowrap" title="เปิดลิงก์ภายนอก">
+                <i class="fa-solid fa-arrow-up-right-from-square text-blue-100 text-[11px]"></i>
+                <span>เปิดลิงก์</span>
+              </a>
+            ` : (doc.doc_type === 'file' || doc.doc_type === 'both') ? `
+              ${doc.doc_type === 'both' && isValidUrl(doc.link_url) ? `
+                <a href="${doc.link_url}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 text-xs bg-slate-50/80 hover:bg-[#f0f5fc] text-slate-700 hover:text-[#153c7d] font-semibold rounded-lg transition border border-slate-200 hover:border-[#c5d6f0] flex items-center gap-1.5 whitespace-nowrap" title="เปิดลิงก์ภายนอก">
+                  <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
+                  <span>เปิดลิงก์</span>
+                </a>
+              ` : ''}
+              <button onclick="downloadDoc(${doc.id}, event)" class="px-4 py-1.5 text-xs bg-[#1a4999] hover:bg-[#13397a] text-white font-semibold rounded-lg transition flex items-center gap-1.5 shadow-2xs whitespace-nowrap" title="ดาวน์โหลดไฟล์">
+                <i class="fa-solid fa-file-pdf text-blue-100"></i>
+                <span>ดาวน์โหลด</span>
+              </button>
+            ` : `
+              <button disabled class="px-4 py-1.5 text-xs bg-slate-100 text-slate-400 font-medium rounded-lg flex items-center gap-1.5 whitespace-nowrap" title="ลิงก์ไม่ถูกต้อง">
+                <i class="fa-solid fa-arrow-up-right-from-square text-slate-400"></i>
+                <span class="text-slate-400">ลิงก์ไม่ถูกต้อง</span>
+              </button>
+            `}
+          </div>
+          ${doc.uploader_name ? `
+            <div class="text-[11px] text-slate-400 flex items-center gap-1.5" title="ผู้อัปโหลดเอกสาร">
+              <i class="fa-regular fa-user text-slate-300 text-[10px]"></i>
+              <span>${doc.uploader_name}</span>
+            </div>
+          ` : `<div class="hidden sm:block h-[16.5px]"></div>`}
         </div>
       </div>
     `;
@@ -554,9 +972,12 @@ function renderGridView(items, container) {
       <div class="doc-card rounded-2xl p-5 flex flex-col justify-between cursor-pointer group shadow-2xs" onclick="openDocModal(${doc.id})">
         <div>
           <div class="flex items-center justify-between mb-3">
-            <span class="text-[11px] font-mono text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md font-medium">
-              ${doc.doc_no}
-            </span>
+            ${(doc.doc_no_display && doc.doc_no_display !== '-') ? `
+              <span onclick="copyDocNo('${doc.doc_no_display.replace(/'/g, "\\'")}', event)" title="คลิกเพื่อคัดลอกเลขที่หนังสือ" class="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#075985] bg-[#e0f2fe] hover:bg-[#bae6fd] border border-[#bae6fd] hover:border-[#7dd3fc] px-2 py-0.5 rounded-md transition font-semibold">
+                <span>${doc.doc_no_display}</span>
+                <i class="fa-regular fa-copy text-[10px] text-[#0284c7]"></i>
+              </span>
+            ` : '<span></span>'}
             <button onclick="toggleStar(${doc.id}, event)" class="star-btn ${isStarred ? 'starred' : 'text-slate-300 hover:text-amber-400'} text-base">
               <i class="${isStarred ? 'fa-solid' : 'fa-regular'} fa-star"></i>
             </button>
@@ -566,8 +987,8 @@ function renderGridView(items, container) {
             ${urgencyBadge}
             ${categoryBadge}
             ${doc.period ? `
-              <span class="text-[10.5px] text-amber-900 bg-amber-50 border border-amber-300 px-2 py-0.5 rounded-lg flex items-center gap-1 font-medium shadow-2xs" title="กำหนดการ / ระยะเวลากิจกรรม">
-                <i class="fa-regular fa-calendar-days text-amber-600"></i> กำหนดการ: ${doc.period}
+              <span class="text-[10.5px] text-red-700 bg-red-50 border border-red-300 px-2 py-0.5 rounded-lg flex items-center gap-1 font-medium shadow-2xs" title="กำหนดการ / ระยะเวลากิจกรรม">
+                <i class="fa-regular fa-calendar-days text-red-600"></i> กำหนดการ: ${doc.period}
               </span>
             ` : ''}
           </div>
@@ -586,7 +1007,7 @@ function renderGridView(items, container) {
             <a href="${doc.link_url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-emerald-600 hover:text-emerald-800 font-semibold flex items-center gap-1 flex-shrink-0">
               <i class="fa-solid fa-arrow-up-right-from-square"></i> เปิดลิงก์
             </a>
-          ` : doc.doc_type === 'file' ? `
+          ` : (doc.doc_type === 'file' || doc.doc_type === 'both') ? `
             <button onclick="downloadDoc(${doc.id}, event)" class="text-emerald-700 hover:text-emerald-900 font-semibold flex items-center gap-1 flex-shrink-0" title="ดาวน์โหลดไฟล์">
               <i class="fa-solid fa-file-pdf"></i> ดาวน์โหลด
             </button>
@@ -618,12 +1039,12 @@ function renderPagination(totalItems, totalPages) {
   }
 
   let html = `
-    <div class="flex items-center justify-between flex-wrap gap-4 pt-4 border-t border-blue-100">
-      <div class="text-xs text-slate-500">
-        แสดงหน้า <span class="font-bold text-slate-900">${currentPage}</span> จากทั้งหมด <span class="font-bold text-slate-900">${totalPages}</span> หน้า
+    <div class="flex items-center justify-between flex-wrap gap-4 pt-4 border-t border-slate-300">
+      <div class="text-xs text-slate-600">
+        แสดงหน้า <span class="font-bold text-[#153c7d]">${currentPage}</span> จากทั้งหมด <span class="font-bold text-[#153c7d]">${totalPages}</span> หน้า
       </div>
       <div class="flex items-center gap-1.5">
-        <button onclick="goToPage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''} class="px-3 py-1.5 text-xs font-medium rounded-xl border border-blue-200 bg-white ${currentPage === 1 ? 'opacity-30 cursor-not-allowed' : 'hover:bg-blue-50 text-slate-700 hover:text-blue-700 transition'} flex items-center gap-1">
+        <button onclick="goToPage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''} class="px-3 py-1.5 text-xs font-semibold rounded-md border border-slate-300 bg-white ${currentPage === 1 ? 'opacity-35 cursor-not-allowed' : 'hover:border-[#1a4999] hover:text-[#153c7d] text-slate-700 transition'} flex items-center gap-1">
           <i class="fa-solid fa-chevron-left text-[10px]"></i> ก่อนหน้า
         </button>
   `;
@@ -637,25 +1058,25 @@ function renderPagination(totalItems, totalPages) {
   }
 
   if (startPage > 1) {
-    html += `<button onclick="goToPage(1)" class="w-8 h-8 text-xs rounded-xl border border-blue-200 bg-white hover:bg-blue-50 text-slate-700 transition">1</button>`;
+    html += `<button onclick="goToPage(1)" class="w-8 h-8 text-xs font-medium rounded-md border border-slate-300 bg-white hover:border-[#1a4999] hover:text-[#153c7d] text-slate-700 transition">1</button>`;
     if (startPage > 2) html += `<span class="px-1 text-slate-400 text-xs">...</span>`;
   }
 
   for (let i = startPage; i <= endPage; i++) {
     if (i === currentPage) {
-      html += `<button class="w-8 h-8 text-xs font-bold rounded-xl bg-blue-600 text-white shadow-sm">${i}</button>`;
+      html += `<button class="w-8 h-8 text-xs font-bold rounded-md bg-[#1a4999] text-white border border-[#1a4999] shadow-2xs">${i}</button>`;
     } else {
-      html += `<button onclick="goToPage(${i})" class="w-8 h-8 text-xs rounded-xl border border-blue-200 bg-white hover:bg-blue-50 text-slate-700 transition">${i}</button>`;
+      html += `<button onclick="goToPage(${i})" class="w-8 h-8 text-xs font-medium rounded-md border border-slate-300 bg-white hover:border-[#1a4999] hover:text-[#153c7d] text-slate-700 transition">${i}</button>`;
     }
   }
 
   if (endPage < totalPages) {
     if (endPage < totalPages - 1) html += `<span class="px-1 text-slate-400 text-xs">...</span>`;
-    html += `<button onclick="goToPage(${totalPages})" class="w-8 h-8 text-xs rounded-xl border border-blue-200 bg-white hover:bg-blue-50 text-slate-700 transition">${totalPages}</button>`;
+    html += `<button onclick="goToPage(${totalPages})" class="w-8 h-8 text-xs font-medium rounded-md border border-slate-300 bg-white hover:border-[#1a4999] hover:text-[#153c7d] text-slate-700 transition">${totalPages}</button>`;
   }
 
   html += `
-        <button onclick="goToPage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''} class="px-3 py-1.5 text-xs font-medium rounded-xl border border-blue-200 bg-white ${currentPage === totalPages ? 'opacity-30 cursor-not-allowed' : 'hover:bg-blue-50 text-slate-700 hover:text-blue-700 transition'} flex items-center gap-1">
+        <button onclick="goToPage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''} class="px-3 py-1.5 text-xs font-semibold rounded-md border border-slate-300 bg-white ${currentPage === totalPages ? 'opacity-35 cursor-not-allowed' : 'hover:border-[#1a4999] hover:text-[#153c7d] text-slate-700 transition'} flex items-center gap-1">
           ถัดไป <i class="fa-solid fa-chevron-right text-[10px]"></i>
         </button>
       </div>
@@ -716,6 +1137,17 @@ function setupEventListeners() {
   }
 
   // Filter dropdowns
+  const subCategoryFilter = document.getElementById('subcategory-filter');
+  if (subCategoryFilter) {
+    subCategoryFilter.addEventListener('change', (e) => {
+      currentSubCategory = e.target.value;
+      currentPage = 1;
+      renderCircularSubTabs();
+      updateActiveCategoryLabel();
+      loadDocuments();
+    });
+  }
+
   const deptFilter = document.getElementById('dept-filter');
   if (deptFilter) {
     deptFilter.addEventListener('change', (e) => {
@@ -734,10 +1166,25 @@ function setupEventListeners() {
     });
   }
 
-  const sortSelect = document.getElementById('sort-select');
-  if (sortSelect) {
-    sortSelect.addEventListener('change', (e) => {
-      currentSort = e.target.value;
+  const dateFilter = document.getElementById('date-filter');
+  const clearDateBtn = document.getElementById('clear-date-filter');
+  if (dateFilter) {
+    dateFilter.addEventListener('change', (e) => {
+      currentDate = e.target.value || '';
+      currentPage = 1;
+      if (clearDateBtn) {
+        if (currentDate) clearDateBtn.classList.remove('hidden');
+        else clearDateBtn.classList.add('hidden');
+      }
+      loadDocuments();
+    });
+  }
+  if (clearDateBtn) {
+    clearDateBtn.addEventListener('click', () => {
+      currentDate = '';
+      currentPage = 1;
+      if (dateFilter) dateFilter.value = '';
+      clearDateBtn.classList.add('hidden');
       loadDocuments();
     });
   }
@@ -758,21 +1205,43 @@ function setupEventListeners() {
 }
 
 // Copy document number helper
+function copyTextToClipboard(text) {
+  const str = String(text || '');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(str).catch(() => {});
+  }
+  const ta = document.createElement('textarea');
+  ta.value = str;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+  return Promise.resolve();
+}
+
 function copyDocNo(docNo, event) {
   if (event) event.stopPropagation();
-  navigator.clipboard?.writeText(docNo);
+  copyTextToClipboard(docNo);
   showToast(`คัดลอกเลขที่: ${docNo} แล้ว`);
 }
 
 // Filter reset
 function resetFilters() {
   currentCategory = 'all';
+  currentSubCategory = 'all';
   currentSearch = '';
   currentDept = 'all';
   currentUrgency = 'all';
+  currentDate = '';
   currentSort = 'date-desc';
   currentPage = 1;
   showStarredOnly = false;
+
+  renderCategoryTabs();
+  renderSubCategoryFilter();
+  updateActiveCategoryLabel();
 
   const starBtn = document.getElementById('star-filter-btn');
   if (starBtn) {
@@ -792,8 +1261,10 @@ function resetFilters() {
   const urgencyFilter = document.getElementById('urgency-filter');
   if (urgencyFilter) urgencyFilter.value = 'all';
 
-  const sortSelect = document.getElementById('sort-select');
-  if (sortSelect) sortSelect.value = 'date-desc';
+  const dateFilter = document.getElementById('date-filter');
+  if (dateFilter) dateFilter.value = '';
+  const clearDateBtn = document.getElementById('clear-date-filter');
+  if (clearDateBtn) clearDateBtn.classList.add('hidden');
 
   document.querySelectorAll('.tab-btn').forEach(b => {
     if (b.dataset.category === 'all') b.classList.add('active');
@@ -869,24 +1340,78 @@ function renderStarred(items) {
 // Document Detail Modal
 // ============================================================================
 
-function openDocModal(id) {
-  const doc = allDocuments.find(d => d.id === id);
-  if (!doc) return;
+async function openDocModal(id) {
+  let doc = allDocuments.find(d => d.id === id);
+  if (!doc) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/documents/${id}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          doc = mapDocumentFromApi(json.data);
+          allDocuments.push(doc);
+        }
+      }
+    } catch (err) {
+      console.error('openDocModal fetch error:', err.message);
+    }
+  }
+  if (!doc) {
+    showToast('ไม่พบหนังสือเวียนที่ระบุ');
+    return;
+  }
 
-  // Increment view count via API
+  // Increment view count via API and update local UI immediately
+  doc.views = Number(doc.views || 0) + 1;
+  render();
   fetch(`${API_BASE_URL}/documents/${id}/metrics`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ metric: 'view' })
   }).catch(err => console.error('metrics error:', err.message));
 
-  document.getElementById('modal-doc-no').textContent = doc.doc_no;
+  document.getElementById('modal-doc-no').textContent = doc.doc_no_display || doc.doc_no;
   document.getElementById('modal-date').textContent = doc.date_th || '-';
   document.getElementById('modal-dept').textContent = doc.department || '-';
+  const uploaderBadge = document.getElementById('modal-uploader-badge');
+  const uploaderText = document.getElementById('modal-uploader');
+  if (uploaderBadge && uploaderText) {
+    if (doc.uploader_name) {
+      uploaderText.textContent = `ผู้อัปโหลด: ${doc.uploader_name}`;
+      uploaderBadge.classList.remove('hidden');
+    } else {
+      uploaderBadge.classList.add('hidden');
+    }
+  }
   document.getElementById('modal-title').textContent = doc.title;
-  document.getElementById('modal-desc').textContent = doc.description || 'ไม่มีรายละเอียดเพิ่มเติม';
-  document.getElementById('modal-category-badge').innerHTML = getCategoryBadge(doc.category);
-  document.getElementById('modal-urgency-badge').innerHTML = getUrgencyBadge(doc.urgency);
+  const descEl = document.getElementById('modal-desc');
+  if (descEl) {
+    if (doc.description && doc.description.trim()) {
+      descEl.textContent = doc.description.trim();
+    } else {
+      descEl.textContent = 'กำลังตรวจสอบสาระสำคัญจากเอกสาร...';
+      fetch(`${API_BASE_URL}/documents/${id}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(json => {
+          const fetchedDesc = json?.data?.description || json?.data?.text || '';
+          if (fetchedDesc && fetchedDesc.trim()) {
+            doc.description = fetchedDesc.trim();
+            if (document.getElementById('modal-title')?.textContent === doc.title) {
+              descEl.textContent = doc.description;
+            }
+          } else if (document.getElementById('modal-title')?.textContent === doc.title) {
+            descEl.textContent = 'ไม่มีรายละเอียดเพิ่มเติม';
+          }
+        })
+        .catch(() => {
+          if (document.getElementById('modal-title')?.textContent === doc.title) {
+            descEl.textContent = 'ไม่มีรายละเอียดเพิ่มเติม';
+          }
+        });
+    }
+  }
+  document.getElementById('modal-category-badge').innerHTML = getCategoryBadge(doc.category, true);
+  document.getElementById('modal-urgency-badge').innerHTML = getUrgencyBadge(doc.urgency, true);
   document.getElementById('modal-file-name').textContent = doc.file_name || 'เอกสารหนังสือเวียน.pdf';
   document.getElementById('modal-file-size').textContent = doc.file_size || 'PDF';
   document.getElementById('modal-views').textContent = doc.views || 0;
@@ -905,8 +1430,22 @@ function openDocModal(id) {
   }
 
   // Set action triggers
+  const previewBtn = document.getElementById('modal-preview-btn');
   const downloadBtn = document.getElementById('modal-download-btn');
   let modalSecondaryLinkBtn = document.getElementById('modal-secondary-link-btn');
+
+  if (previewBtn) {
+    if (doc.doc_type === 'file' || doc.doc_type === 'both') {
+      previewBtn.classList.remove('hidden');
+      previewBtn.onclick = (e) => {
+        e.stopPropagation();
+        previewDocInline(doc.id, doc.title, doc.file_name);
+      };
+    } else {
+      previewBtn.classList.add('hidden');
+      previewBtn.onclick = null;
+    }
+  }
 
   if (downloadBtn) {
     if (doc.doc_type === 'link' && isValidUrl(doc.link_url)) {
@@ -915,12 +1454,25 @@ function openDocModal(id) {
       downloadBtn.onclick = () => window.open(doc.link_url, '_blank');
       downloadBtn.disabled = false;
       if (modalSecondaryLinkBtn) modalSecondaryLinkBtn.remove();
-    } else if (doc.doc_type === 'file') {
+    } else if (doc.doc_type === 'file' || doc.doc_type === 'both') {
       downloadBtn.innerHTML = '<i class="fa-solid fa-file-pdf"></i> ดาวน์โหลดไฟล์';
       downloadBtn.className = 'px-4 py-2.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white rounded-xl text-xs font-semibold transition flex items-center gap-2 shadow-sm whitespace-nowrap';
       downloadBtn.onclick = (e) => { e.stopPropagation(); downloadDoc(doc.id, e); };
       downloadBtn.disabled = false;
-      if (modalSecondaryLinkBtn) modalSecondaryLinkBtn.remove();
+      if (doc.doc_type === 'both' && isValidUrl(doc.link_url)) {
+        if (!modalSecondaryLinkBtn && downloadBtn.parentElement) {
+          modalSecondaryLinkBtn = document.createElement('a');
+          modalSecondaryLinkBtn.id = 'modal-secondary-link-btn';
+          modalSecondaryLinkBtn.target = '_blank';
+          modalSecondaryLinkBtn.rel = 'noopener noreferrer';
+          modalSecondaryLinkBtn.className = 'px-4 py-2.5 bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white rounded-xl text-xs font-semibold transition flex items-center gap-2 shadow-sm whitespace-nowrap border border-sky-200';
+          modalSecondaryLinkBtn.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> เปิดลิงก์';
+          downloadBtn.parentElement.appendChild(modalSecondaryLinkBtn);
+        }
+        if (modalSecondaryLinkBtn) modalSecondaryLinkBtn.href = doc.link_url;
+      } else if (modalSecondaryLinkBtn) {
+        modalSecondaryLinkBtn.remove();
+      }
     } else {
       downloadBtn.innerHTML = '<i class="fa-solid fa-file-pdf text-slate-400"></i> ลิงก์ไม่ถูกต้อง';
       downloadBtn.className = 'px-4 py-2.5 bg-slate-200 text-slate-400 rounded-xl text-xs font-semibold transition flex items-center gap-2 shadow-sm whitespace-nowrap';
@@ -933,7 +1485,21 @@ function openDocModal(id) {
   const shareBtn = document.getElementById('modal-share-btn');
   if (shareBtn) {
     shareBtn.onclick = () => {
-      navigator.clipboard?.writeText(window.location.href);
+      const shareUrl = new URL(window.location.href);
+      shareUrl.searchParams.set('doc', doc.id);
+      const urlStr = shareUrl.toString();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(urlStr).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = urlStr;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
       showToast('คัดลอกลิงก์หนังสือเวียนแล้ว');
     };
   }
@@ -945,6 +1511,84 @@ function openDocModal(id) {
 // Close modals
 function closeAllModals() {
   document.querySelectorAll('.modal-instance').forEach(m => m.classList.add('hidden'));
+  closePdfPreviewModal();
+}
+
+async function previewDocInline(id, title = '', fileName = '') {
+  const modal = document.getElementById('pdf-preview-modal');
+  const iframe = document.getElementById('pdf-preview-iframe');
+  const titleEl = document.getElementById('pdf-preview-title');
+  const newTabLink = document.getElementById('pdf-preview-newtab');
+  if (!modal || !iframe) return;
+
+  const previewUrl = `${API_BASE_URL}/documents/${id}/download?inline=1`;
+  if (titleEl) titleEl.textContent = title || fileName || 'ตัวอย่างเอกสาร';
+  if (newTabLink) {
+    newTabLink.onclick = (e) => {
+      e.preventDefault();
+      downloadDoc(id, e);
+    };
+  }
+  modal.classList.remove('hidden');
+
+  if (typeof window.pdfjsLib !== 'undefined') {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    iframe.classList.add('hidden');
+    iframe.src = 'about:blank';
+
+    let container = document.getElementById('pdf-js-canvas-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'pdf-js-canvas-container';
+      container.className = 'w-full max-h-[80vh] overflow-y-auto bg-slate-200/80 p-3 sm:p-5 space-y-4 flex flex-col items-center';
+      iframe.parentNode.appendChild(container);
+    }
+    container.classList.remove('hidden');
+    container.innerHTML = '<div class="py-16 text-slate-600 text-sm font-medium flex items-center gap-2"><i class="fa-solid fa-spinner fa-spin text-[#153c7d]"></i><span>กำลังโหลดเอกสาร...</span></div>';
+
+    try {
+      const res = await fetch(previewUrl);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+      container.innerHTML = '';
+
+      const targetWidth = Math.min((container.clientWidth || 800) - 32, 900);
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const scale = Math.max(1, targetWidth / baseViewport.width);
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.className = 'bg-white shadow-md rounded max-w-full h-auto shrink-0';
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        container.appendChild(canvas);
+
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      }
+      return;
+    } catch (err) {
+      console.error('PDF.js preview error, falling back to iframe:', err);
+      container.classList.add('hidden');
+    }
+  }
+
+  iframe.classList.remove('hidden');
+  iframe.src = `${previewUrl}#toolbar=0&navpanes=0`;
+}
+
+function closePdfPreviewModal() {
+  const modal = document.getElementById('pdf-preview-modal');
+  const iframe = document.getElementById('pdf-preview-iframe');
+  const container = document.getElementById('pdf-js-canvas-container');
+  if (iframe) iframe.src = 'about:blank';
+  if (container) {
+    container.innerHTML = '';
+    container.classList.add('hidden');
+  }
+  if (modal) modal.classList.add('hidden');
 }
 
 // Check whether a link URL is safe to open (http/https only, well-formed)
@@ -970,6 +1614,16 @@ async function downloadDoc(id, event) {
   if (doc.doc_type === 'link') {
     if (isValidExternalUrl(doc.link_url)) {
       window.open(doc.link_url, '_blank');
+      doc.downloads = Number(doc.downloads || 0) + 1;
+      const modalDownloadsEl = document.getElementById('modal-downloads');
+      if (modalDownloadsEl && typeof currentModalDocId !== 'undefined' && currentModalDocId === doc.id) {
+        modalDownloadsEl.textContent = doc.downloads;
+      }
+      fetch(`${API_BASE_URL}/documents/${id}/metrics`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ metric: 'download' })
+      }).catch(err => console.error('metrics error:', err.message));
       showToast('กำลังเปิดลิงก์เอกสาร');
     } else {
       showToast('ลิงก์เอกสารไม่ถูกต้อง ไม่สามารถเปิดได้');
@@ -991,8 +1645,17 @@ async function downloadDoc(id, event) {
     const contentDisposition = res.headers.get('content-disposition');
     let filename = doc.file_name || 'document';
     if (contentDisposition) {
-      const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-      if (match) filename = match[1].replace(/['"]/g, '');
+      const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;\n]+)/i);
+      if (utf8Match && utf8Match[1]) {
+        try {
+          filename = decodeURIComponent(utf8Match[1].trim());
+        } catch (e) {
+          filename = utf8Match[1].trim();
+        }
+      } else {
+        const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+        if (match) filename = match[1].replace(/['"]/g, '');
+      }
     }
     a.href = url;
     a.download = filename;
@@ -1000,6 +1663,13 @@ async function downloadDoc(id, event) {
     a.click();
     window.URL.revokeObjectURL(url);
     document.body.removeChild(a);
+
+    doc.downloads = Number(doc.downloads || 0) + 1;
+    const modalDownloadsEl = document.getElementById('modal-downloads');
+    if (modalDownloadsEl && typeof currentModalDocId !== 'undefined' && currentModalDocId === doc.id) {
+      modalDownloadsEl.textContent = doc.downloads;
+    }
+    render();
     showToast('ดาวน์โหลดไฟล์สำเร็จ');
   } catch (err) {
     console.error('downloadDoc error:', err.message);
@@ -1093,3 +1763,93 @@ function setFontSize(size) {
     localStorage.setItem('preferred_font_size', size);
   } catch (e) {}
 }
+
+window.closeAiSummaryModal = function () {
+  const modal = document.getElementById('ai-ocr-summary-modal');
+  if (modal) modal.classList.add('hidden');
+};
+
+window.openAiSummaryModal = function (docId, event) {
+  if (event) event.stopPropagation();
+  const list = (typeof allDocs !== 'undefined' && Array.isArray(allDocs)) ? allDocs : [];
+  const doc = list.find(d => Number(d.id) === Number(docId));
+
+  let modal = document.getElementById('ai-ocr-summary-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'ai-ocr-summary-modal';
+    modal.className = 'hidden fixed inset-0 z-[9999] overflow-y-auto';
+    modal.innerHTML = `
+      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" onclick="closeAiSummaryModal()"></div>
+      <div class="relative z-10 flex min-h-full items-center justify-center p-4 pointer-events-none">
+        <div class="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden pointer-events-auto">
+          <div class="px-5 py-3.5 bg-gradient-to-r from-[#153c7d] to-indigo-700 text-white flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+              <i class="fa-solid fa-wand-magic-sparkles text-amber-300 text-sm flex-shrink-0"></i>
+              <h3 class="font-bold text-sm font-doc truncate">สรุปใจความสำคัญด้วย AI</h3>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
+              <button type="button" id="ai-ocr-copy-btn" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-semibold transition flex items-center gap-1">
+                <i class="fa-regular fa-copy"></i>
+                <span>คัดลอก</span>
+              </button>
+              <button type="button" onclick="closeAiSummaryModal()" class="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition">
+                <i class="fa-solid fa-xmark text-base"></i>
+              </button>
+            </div>
+          </div>
+          <div class="p-5">
+            <div id="ai-ocr-modal-summary" class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line max-h-80 overflow-y-auto pr-1"></div>
+          </div>
+          <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+            <button type="button" onclick="closeAiSummaryModal()" class="px-5 py-1.5 rounded-xl bg-[#153c7d] hover:bg-[#102d5e] text-white text-xs font-semibold transition">
+              ปิด
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+
+  const summaryEl = document.getElementById('ai-ocr-modal-summary');
+  const copyBtn = document.getElementById('ai-ocr-copy-btn');
+
+  const summaryText = ((doc && (doc.description || doc.summary)) || '').trim();
+  if (summaryEl) {
+    if (summaryText) {
+      summaryEl.textContent = summaryText;
+      summaryEl.classList.remove('text-slate-400', 'italic');
+    } else {
+      summaryEl.textContent = 'กำลังโหลดข้อมูลสรุปจากเอกสาร...';
+      summaryEl.classList.add('text-slate-400', 'italic');
+      fetch(`${API_BASE_URL}/documents/${docId}`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(json => {
+          const fetched = (json?.data?.description || json?.data?.summary || json?.data?.text || '').trim();
+          if (fetched) {
+            if (doc) doc.description = fetched;
+            summaryEl.textContent = fetched;
+            summaryEl.classList.remove('text-slate-400', 'italic');
+          } else {
+            summaryEl.textContent = 'ยังไม่มีข้อมูลสรุปจากการอ่านเอกสาร (OCR) สำหรับรายการนี้';
+          }
+        })
+        .catch(() => {
+          summaryEl.textContent = 'ยังไม่มีข้อมูลสรุปจากการอ่านเอกสาร (OCR) สำหรับรายการนี้';
+        });
+    }
+  }
+
+  if (copyBtn) {
+    copyBtn.onclick = () => {
+      const currentText = (summaryEl?.textContent || '').trim();
+      if (!currentText || currentText.startsWith('กำลังโหลด') || currentText.startsWith('ยังไม่มีข้อมูล')) return;
+      copyTextToClipboard(currentText).then(() => {
+        if (typeof showToast === 'function') showToast('คัดลอกข้อความสรุปเรียบร้อยแล้ว', 'success');
+      });
+    };
+  }
+
+  modal.classList.remove('hidden');
+};

@@ -8,6 +8,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ระบบจัดการหนังสือเวียนสำนักงานปลัดกระทรวงการคลัง และสำนักงานรัฐมนตรี</title>
+  <link rel="icon" type="image/webp" href="img/Ministry.webp">
+  <script src="assets/js/auth-guard.js?v=20261218c" data-portal="superadmin"></script>
   
   <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg">
@@ -51,6 +53,42 @@
         }
       }
     }
+    async function loadPinDurationSetting() {
+      try {
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/settings/pin-duration`);
+        if (res.ok) {
+          const json = await res.json();
+          const input = document.getElementById('super-pin-duration-days');
+          if (input && json.pin_duration_days !== undefined) {
+            input.value = json.pin_duration_days;
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function savePinDurationSetting() {
+      const input = document.getElementById('super-pin-duration-days');
+      const days = parseInt(input?.value, 10);
+      if (!Number.isFinite(days) || days < 0 || days > 3650) {
+        showToast('กรุณาระบุจำนวนวันระหว่าง 0 - 3650', 'error');
+        return;
+      }
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/settings/pin-duration`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ pin_duration_days: days })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถบันทึกการตั้งค่าได้');
+        showToast(days === 0 ? 'ตั้งค่าปักหมุดเป็นแบบไม่หมดอายุแล้ว' : `บันทึกระยะเวลาปักหมุดเป็น ${days} วันเรียบร้อยแล้ว`, 'success');
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถบันทึกการตั้งค่าได้', 'error');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadPinDurationSetting);
   </script>
 
   <!-- Font Awesome Pro / Free Icons 6.5.1 -->
@@ -132,6 +170,38 @@
     .custom-scrollbar::-webkit-scrollbar-thumb:hover {
       background: #94a3b8;
     }
+
+    /* Toggle switch smooth transitions */
+    .switch-checkbox:checked + .switch-label {
+      background-color: #10b981;
+    }
+    .switch-checkbox:checked + .switch-label .switch-dot {
+      transform: translateX(100%);
+    }
+
+    /* Clean Form Row Styling */
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      padding: 1.125rem 0;
+      border-bottom: 1px solid #f1f5f9;
+      gap: 0.5rem;
+    }
+    @media (min-width: 768px) {
+      .form-row {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 2rem;
+      }
+      .form-label-col {
+        width: 13rem;
+        flex-shrink: 0;
+        padding-top: 0.375rem;
+      }
+      .form-input-col {
+        flex: 1 1 0%;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-full font-doc antialiased">
@@ -148,12 +218,12 @@
       <!-- Sidebar Header (User Info) -->
       <div class="px-4 py-4 border-b border-slate-100 flex items-center gap-3 bg-purple-50/60 flex-shrink-0">
         <!-- Avatar -->
-        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm text-base font-bold border border-indigo-300">
+        <div id="super-sidebar-avatar" class="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm text-base font-bold border border-indigo-300">
           <i class="fa-solid fa-crown text-amber-400"></i>
         </div>
         <div class="min-w-0 flex-1">
-          <div class="font-bold text-slate-800 text-sm font-doc leading-tight truncate">ดร.วิทวัส พัฒนพงศ์</div>
-          <div class="text-[11px] text-purple-700 font-doc truncate">ผู้ดูแลระบบสูงสุด (Super Admin)</div>
+          <div id="super-sidebar-name" class="font-bold text-slate-800 text-sm font-doc leading-tight truncate">-</div>
+          <div id="super-sidebar-role" class="text-[11px] text-purple-700 font-doc truncate">ผู้ดูแลระบบสูงสุด (Super Admin)</div>
         </div>
         <!-- Mobile close button -->
         <button type="button" onclick="closeSidebarDrawer()" class="ml-auto lg:hidden w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition flex items-center justify-center flex-shrink-0">
@@ -218,15 +288,31 @@
 
         <div class="my-2 mx-1 border-t border-slate-100"></div>
 
-        <a href="index.php" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition text-left group text-slate-700">
+        <a href="index.php" target="_blank" rel="noopener noreferrer" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition text-left group text-slate-700">
           <div class="flex items-center gap-3">
-            <span class="w-5 flex items-center justify-center text-slate-500 text-base"><i class="fa-solid fa-globe"></i></span>
-            <span class="font-doc text-[13px]">หน้าหลักเว็บไซต์ (Portal)</span>
+            <span class="w-5 flex items-center justify-center text-slate-500 text-base"><i class="fa-solid fa-landmark"></i></span>
+            <span class="font-doc text-[13px]">หน้าหลักเว็บไซต์ (สป.กค.)</span>
           </div>
           <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i>
         </a>
 
+        <a href="circular.php" target="_blank" rel="noopener noreferrer" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition text-left group text-emerald-700 hover:bg-emerald-50">
+          <div class="flex items-center gap-3">
+            <span class="w-5 flex items-center justify-center text-emerald-600 text-base"><i class="fa-solid fa-globe"></i></span>
+            <span class="font-doc text-[13px] font-medium">หน้าหนังสือเวียน (vayupak.net)</span>
+          </div>
+          <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-emerald-500"></i>
+        </a>
+
       </nav>
+
+      <!-- Sidebar Footer (Logout) -->
+      <div class="p-3 border-t border-slate-100 flex-shrink-0">
+        <button type="button" onclick="vayupakLogout()" class="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>ออกจากระบบ</span>
+        </button>
+      </div>
 
     </aside>
     <!-- =================== END SIDEBAR =================== -->
@@ -306,7 +392,7 @@
   </div>
 
   <!-- 3. MAIN WORKSPACE CONTAINER -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
 
 
 
@@ -315,6 +401,24 @@
     <!-- ========================================== -->
     <section id="section-users" class="space-y-4">
       
+      <!-- Pending User Approvals Notification Banner -->
+      <div id="pending-users-alert" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs">
+              <i class="fa-solid fa-bell animate-pulse"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-amber-950">
+                มีผู้ใช้งานใหม่รอการยืนยัน (<span id="pending-users-count">0</span> รายการ)
+              </h3>
+              <p class="text-xs text-amber-800">ผู้ที่สมัครจากหน้าเข้าสู่ระบบจะยังไม่สามารถใช้งานได้จนกว่าซุปเปอร์แอดมินจะกดอนุมัติ</p>
+            </div>
+          </div>
+        </div>
+        <div id="pending-users-list" class="space-y-2"></div>
+      </div>
+
       <!-- Toolbar & Action Bar -->
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         
@@ -333,12 +437,12 @@
             <option value="superadmin">ซุปเปอร์แอดมิน (Super Admin)</option>
             <option value="director">ผอ.สำนัก/ผู้อนุมัติ (Approver)</option>
             <option value="officer">เจ้าหน้าที่สารบรรณ (Editor)</option>
-            <option value="viewer">ผู้ตรวจดูข้อมูล (Viewer)</option>
           </select>
 
           <!-- Status Filter -->
           <select id="user-status-filter" onchange="filterUsers()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-royal-500">
             <option value="all">ทุกสถานะ</option>
+            <option value="pending">รออนุมัติ (Pending)</option>
             <option value="active">เปิดใช้งาน (Active)</option>
             <option value="suspended">ระงับชั่วคราว (Suspended)</option>
           </select>
@@ -359,7 +463,7 @@
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
+            <thead class="sticky top-0 z-10">
               <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
                 <th class="py-3.5 px-4 w-12 text-center">#</th>
                 <th class="py-3.5 px-4">ผู้ใช้งาน / ข้อมูลติดต่อ</th>
@@ -406,36 +510,40 @@
     <section id="section-docs" class="space-y-4 hidden">
       
       <!-- Toolbar & Action Bar -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         
-        <div class="flex flex-wrap items-center gap-2.5 flex-1">
-          <div class="relative flex-1 min-w-[240px]">
-            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-            <input type="text" id="doc-master-search" oninput="filterMasterDocs()" placeholder="ค้นหาเลขที่หนังสือ, ชื่อเอกสาร, หรือสำนัก..." class="w-full pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-royal-500 focus:bg-white transition">
+        <div class="flex flex-wrap lg:flex-nowrap items-center gap-2 flex-1 min-w-0">
+          <div class="relative flex-1 min-w-[160px]">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="doc-master-search" oninput="onMasterDocsFilterChange()" placeholder="ค้นหาเลขที่หนังสือ, ชื่อเอกสาร, หรือสำนัก..." class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-royal-500 focus:bg-white transition">
           </div>
 
-          <select id="doc-master-category-filter" onchange="filterMasterDocs()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-royal-500">
+          <select id="doc-master-category-filter" onchange="onMasterDocsFilterChange()" class="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-royal-500 max-w-[160px]">
             <option value="all">ทุกหมวดหมู่เอกสาร</option>
-            <option value="regulation">ระเบียบ / ข้อบังคับ</option>
-            <option value="order">คำสั่งกระทรวงการคลัง</option>
-            <option value="announcement">ประกาศกระทรวงการคลัง</option>
-            <option value="circular">หนังสือเวียนทั่วไป</option>
           </select>
 
-          <select id="doc-master-dept-filter" onchange="filterMasterDocs()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-royal-500">
+          <select id="doc-master-dept-filter" onchange="onMasterDocsFilterChange()" class="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-royal-500 max-w-[160px]">
             <option value="all">ทุกสำนัก/กอง</option>
-            <option value="สำนักบริหารกลาง">สำนักบริหารกลาง</option>
-            <option value="สำนักบริหารทรัพยากรบุคคล">สำนักบริหารทรัพยากรบุคคล</option>
-            <option value="ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร">ศูนย์เทคโนโลยีสารสนเทศฯ</option>
-            <option value="สำนักกฎหมาย">สำนักกฎหมาย</option>
-            <option value="กองการพัสดุภาครัฐ">กองการพัสดุภาครัฐ</option>
+          </select>
+
+          <select id="doc-master-vayupak-filter" onchange="onMasterDocsFilterChange()" class="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-emerald-500 max-w-[170px]">
+            <option value="all">ช่องทาง: ทั้งหมด</option>
+            <option value="true">เผยแพร่บน vayupak.net ด้วย</option>
+            <option value="false">เฉพาะหน้า สป.กค. เท่านั้น</option>
           </select>
         </div>
 
-        <div class="flex items-center gap-2">
-          <button onclick="openCreateDocView()" class="px-4 py-2 bg-gradient-to-r from-royal-600 to-sky-600 hover:from-royal-700 hover:to-sky-700 text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition flex items-center gap-2">
+        <div class="flex items-center gap-2 shrink-0 flex-wrap lg:flex-nowrap">
+          <div class="flex items-center gap-1.5 bg-amber-50/80 border border-amber-200 rounded-xl px-2.5 py-1.5 text-xs" title="ตั้งค่าระยะเวลาปักหมุดเอกสาร (0 = ไม่หมดอายุ, ค่าเริ่มต้น 30 วัน / 1 เดือน)">
+            <i class="fa-solid fa-thumbtack text-amber-600 text-[11px]"></i>
+            <span class="text-amber-900 font-medium whitespace-nowrap">ปักหมุด:</span>
+            <input type="number" id="super-pin-duration-days" min="0" max="3650" value="30" class="w-12 px-1 py-0.5 bg-white border border-amber-300 rounded-lg text-center font-mono font-semibold text-slate-800 text-xs focus:outline-none focus:border-amber-500">
+            <span class="text-amber-800 text-[11px]">วัน</span>
+            <button type="button" onclick="savePinDurationSetting()" class="px-2 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition">บันทึก</button>
+          </div>
+          <button onclick="openCreateDocView()" class="px-4 py-2 bg-gradient-to-r from-royal-600 to-sky-600 hover:from-royal-700 hover:to-sky-700 text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition flex items-center gap-2 whitespace-nowrap">
             <i class="fa-solid fa-plus text-xs"></i>
-            <span>เพิ่ม</span>
+            <span>เพิ่มเอกสาร</span>
           </button>
         </div>
 
@@ -445,22 +553,34 @@
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
-                <th class="py-3.5 px-4 w-12 text-center">#</th>
-                <th class="py-3.5 px-4">เลขที่หนังสือ / วันที่</th>
-                <th class="py-3.5 px-4">ชื่อเอกสาร / รายละเอียด</th>
-                <th class="py-3.5 px-4">หมวดหมู่</th>
-                <th class="py-3.5 px-4">หน่วยงานเจ้าของเรื่อง</th>
-                <th class="py-3.5 px-4 text-center">ประเภท</th>
-                <th class="py-3.5 px-4 text-center">สถานะ</th>
-                <th class="py-3.5 px-4 text-center w-28">จัดการ</th>
+            <thead class="sticky top-0 z-10">
+              <tr class="bg-[#162033] text-white font-semibold whitespace-nowrap text-xs">
+                <th class="py-3.5 px-2 w-10 text-center">#</th>
+                <th class="py-3.5 px-2 text-center w-16">ภาษา</th>
+                <th class="py-3.5 px-3 min-w-[220px]">ชื่อไฟล์ / ชื่อเอกสาร</th>
+                <th class="py-3.5 px-2.5">ชื่อหมวดหมู่</th>
+                <th class="py-3.5 px-2 text-center w-16">ปักหมุด</th>
+                <th class="py-3.5 px-2 text-center w-16">สถานะ</th>
+                <th class="py-3.5 px-2 text-center w-20">vayupak.net</th>
+                <th class="py-3.5 px-2.5 whitespace-nowrap">วันที่สร้าง</th>
+                <th class="py-3.5 px-2.5 whitespace-nowrap">สร้างโดย</th>
+                <th class="py-3.5 px-2.5 whitespace-nowrap">วันที่แก้ไข</th>
+                <th class="py-3.5 px-3 pr-4 text-center w-32">จัดการ</th>
               </tr>
             </thead>
             <tbody id="master-docs-tbody" class="divide-y divide-slate-100">
               <!-- Populated by JS -->
             </tbody>
           </table>
+        </div>
+        <!-- Pagination Bar -->
+        <div id="master-docs-pagination" class="px-4 py-3 bg-slate-50/70 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600">
+          <span id="master-docs-page-info">กำลังโหลด...</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="master-prev-btn" onclick="changeSuperDocsPage(-1)" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition">ก่อนหน้า</button>
+            <span id="master-docs-page-num" class="px-2.5 py-1 font-semibold text-slate-700">1 / 1</span>
+            <button type="button" id="master-next-btn" onclick="changeSuperDocsPage(1)" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition">ถัดไป</button>
+          </div>
         </div>
       </div>
 
@@ -471,149 +591,60 @@
     <!-- ========================================== -->
     <section id="section-departments" class="space-y-6 hidden">
       
-      <!-- 2 Columns Grid: Left = Departments, Right = Official Categories -->
+      <!-- 2 Columns Grid: Left = Departments, Right = Categories -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
-        <!-- Box 1: Departments Structure -->
+        <!-- Box 1: Departments Structure (ข้อมูลจริงจากฐานข้อมูล) -->
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-3">
             <div>
               <h3 class="font-bold text-slate-800 text-base font-doc flex items-center gap-2">
                 <i class="fa-solid fa-landmark text-royal-600"></i>
-                <span>โครงสร้างสำนัก / กอง ในสังกัด สป.กค.</span>
+                <span>โครงสร้างสำนัก / กอง ในระบบจริง</span>
+                <span id="super-depts-count" class="px-2 py-0.5 text-[11px] rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-bold">0</span>
               </h3>
-              <p class="text-xs text-slate-400 mt-0.5">จัดการหน่วยงานเจ้าของเรื่องในการออกหนังสือเวียน</p>
+              <p class="text-xs text-slate-400 mt-0.5">แสดงหน่วยงานจริงจากฐานข้อมูล พร้อมจำนวนเอกสารและสถานะการเผยแพร่</p>
             </div>
-            <button onclick="alert('ระบบเปิดให้เพิ่มโครงสร้างหน่วยงานใหม่ตามมติ ก.พ.ร.')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+            <button type="button" onclick="openSuperDeptModal()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-royal-600 to-sky-600 hover:from-royal-700 hover:to-sky-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition shrink-0">
               <i class="fa-solid fa-plus text-[10px]"></i>
               <span>เพิ่มสำนัก/กอง</span>
             </button>
           </div>
 
-          <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-            <div class="p-3.5 flex items-center justify-between hover:bg-slate-50 transition">
-              <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs">01</div>
-                <div>
-                  <div class="font-semibold text-slate-800 text-xs sm:text-sm">สำนักบริหารกลาง (สบก.)</div>
-                  <div class="text-[11px] text-slate-400">กลุ่มงานสารบรรณและประสานราชการ</div>
-                </div>
-              </div>
-              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">เปิดใช้งาน</span>
-            </div>
+          <div class="relative">
+            <input type="text" id="super-dept-search" oninput="renderSuperDepartmentsList()" placeholder="ค้นหาชื่อสำนัก / กอง..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-sky-500">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+          </div>
 
-            <div class="p-3.5 flex items-center justify-between hover:bg-slate-50 transition">
-              <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs">02</div>
-                <div>
-                  <div class="font-semibold text-slate-800 text-xs sm:text-sm">สำนักบริหารทรัพยากรบุคคล (สบข.)</div>
-                  <div class="text-[11px] text-slate-400">กลุ่มงานพัฒนาและสรรหากำลังคน</div>
-                </div>
-              </div>
-              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">เปิดใช้งาน</span>
-            </div>
-
-            <div class="p-3.5 flex items-center justify-between hover:bg-slate-50 transition">
-              <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs">03</div>
-                <div>
-                  <div class="font-semibold text-slate-800 text-xs sm:text-sm">ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร (ศทส.)</div>
-                  <div class="text-[11px] text-slate-400">กลุ่มงานพัฒนาระบบและโครงสร้างพื้นฐาน</div>
-                </div>
-              </div>
-              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">เปิดใช้งาน</span>
-            </div>
-
-            <div class="p-3.5 flex items-center justify-between hover:bg-slate-50 transition">
-              <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs">04</div>
-                <div>
-                  <div class="font-semibold text-slate-800 text-xs sm:text-sm">สำนักกฎหมาย (สกม.)</div>
-                  <div class="text-[11px] text-slate-400">กลุ่มงานวินิจฉัยและข้อบังคับ</div>
-                </div>
-              </div>
-              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">เปิดใช้งาน</span>
-            </div>
-
-            <div class="p-3.5 flex items-center justify-between hover:bg-slate-50 transition">
-              <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs">05</div>
-                <div>
-                  <div class="font-semibold text-slate-800 text-xs sm:text-sm">กองการพัสดุภาครัฐ (กพภ.)</div>
-                  <div class="text-[11px] text-slate-400">กลุ่มงานมาตรฐานการจัดซื้อจัดจ้าง</div>
-                </div>
-              </div>
-              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">เปิดใช้งาน</span>
-            </div>
+          <div id="super-depts-list" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden max-h-[540px] overflow-y-auto custom-scrollbar">
+            <div class="p-6 text-center text-xs text-slate-400">กำลังโหลดข้อมูลสำนัก/กอง...</div>
           </div>
         </div>
 
-        <!-- Box 2: Official Document Categories -->
+        <!-- Box 2: Document Categories (ข้อมูลจริงจากฐานข้อมูล) -->
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-3">
             <div>
               <h3 class="font-bold text-slate-800 text-base font-doc flex items-center gap-2">
                 <i class="fa-solid fa-layer-group text-indigo-600"></i>
-                <span>หมวดหมู่เอกสารหลัก 4 หมวด (Official Categories)</span>
+                <span>โครงสร้างหมวดหมู่เอกสารหน้าเว็บจริง</span>
+                <span id="super-cats-count" class="px-2 py-0.5 text-[11px] rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">0</span>
               </h3>
-              <p class="text-xs text-slate-400 mt-0.5">หมวดหมู่มาตรฐานตามระเบียบงานสารบรรณ พ.ศ. 2526</p>
+              <p class="text-xs text-slate-400 mt-0.5">แสดงหมวดหมู่จริงจากฐานข้อมูล พร้อมจำนวนเอกสารที่เผยแพร่</p>
             </div>
+            <button type="button" onclick="openSuperCatModal()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition shrink-0">
+              <i class="fa-solid fa-plus text-[10px]"></i>
+              <span>เพิ่มหมวดหมู่</span>
+            </button>
           </div>
 
-          <div class="space-y-2.5">
-            
-            <div class="p-3.5 rounded-xl border border-blue-200 bg-blue-50/40 flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-blue-500 text-white flex items-center justify-center text-lg shadow-2xs">
-                  <i class="fa-solid fa-scale-balanced"></i>
-                </div>
-                <div>
-                  <div class="font-bold text-blue-900 text-xs sm:text-sm">ระเบียบ / ข้อบังคับ</div>
-                  <div class="text-[11px] text-blue-700/80">รหัสหมวด: regulation • แสดงผล 2 หน้า</div>
-                </div>
-              </div>
-              <span class="text-xs font-semibold text-blue-700 bg-blue-100/80 px-2.5 py-1 rounded-lg">มาตรฐาน</span>
-            </div>
+          <div class="relative">
+            <input type="text" id="super-cat-search" oninput="renderSuperCategoriesList()" placeholder="ค้นหาชื่อหมวดหมู่..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+          </div>
 
-            <div class="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center text-lg shadow-2xs">
-                  <i class="fa-solid fa-gavel"></i>
-                </div>
-                <div>
-                  <div class="font-bold text-amber-900 text-xs sm:text-sm">คำสั่งกระทรวงการคลัง</div>
-                  <div class="text-[11px] text-amber-700/80">รหัสหมวด: order • บังคับใช้และแต่งตั้ง</div>
-                </div>
-              </div>
-              <span class="text-xs font-semibold text-amber-700 bg-amber-100/80 px-2.5 py-1 rounded-lg">มาตรฐาน</span>
-            </div>
-
-            <div class="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-lg shadow-2xs">
-                  <i class="fa-solid fa-bullhorn"></i>
-                </div>
-                <div>
-                  <div class="font-bold text-emerald-900 text-xs sm:text-sm">ประกาศกระทรวงการคลัง</div>
-                  <div class="text-[11px] text-emerald-700/80">รหัสหมวด: announcement • แจ้งให้ทราบทั่วไป</div>
-                </div>
-              </div>
-              <span class="text-xs font-semibold text-emerald-700 bg-emerald-100/80 px-2.5 py-1 rounded-lg">มาตรฐาน</span>
-            </div>
-
-            <div class="p-3.5 rounded-xl border border-sky-200 bg-sky-50/40 flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-sky-500 text-white flex items-center justify-center text-lg shadow-2xs">
-                  <i class="fa-solid fa-book-open"></i>
-                </div>
-                <div>
-                  <div class="font-bold text-sky-900 text-xs sm:text-sm">หนังสือเวียนทั่วไป</div>
-                  <div class="text-[11px] text-sky-700/80">รหัสหมวด: circular • หนังสือเวียนแนวทางปฏิบัติ</div>
-                </div>
-              </div>
-              <span class="text-xs font-semibold text-sky-700 bg-sky-100/80 px-2.5 py-1 rounded-lg">มาตรฐาน</span>
-            </div>
-
+          <div id="super-cats-list" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden max-h-[540px] overflow-y-auto custom-scrollbar">
+            <div class="p-6 text-center text-xs text-slate-400">กำลังโหลดข้อมูลหมวดหมู่...</div>
           </div>
         </div>
 
@@ -626,41 +657,126 @@
     <!-- ========================================== -->
     <section id="section-audit" class="space-y-4 hidden">
       
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
-          <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-base">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg border border-emerald-200">
             <i class="fa-solid fa-shield-halved"></i>
           </div>
           <div>
-            <h3 class="font-bold text-slate-800 text-sm font-doc">บันทึกประวัติความปลอดภัยและการปฏิบัติงาน (Security Audit Trail)</h3>
-            <p class="text-[11px] text-slate-400">เก็บบันทึกข้อมูลตามมาตรฐาน พ.ร.บ. ว่าด้วยการกระทำความผิดเกี่ยวกับคอมพิวเตอร์</p>
+            <h3 class="font-bold text-slate-800 text-sm sm:text-base font-doc">บันทึกประวัติความปลอดภัยและการปฏิบัติงาน (Security &amp; Audit Trail)</h3>
+            <p class="text-[11px] text-slate-400">เก็บบันทึกข้อมูลแบบ Append-only ใน PostgreSQL (ห้ามแก้ไข/ลบ Log)</p>
           </div>
         </div>
 
-        <button onclick="exportAuditLog()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition">
-          <i class="fa-solid fa-file-export text-slate-500"></i>
-          <span>ส่งออกรายงาน (CSV)</span>
-        </button>
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button type="button" id="audit-subtab-login" onclick="switchAuditSubTab('login')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-royal-700 shadow-2xs transition flex items-center gap-1.5">
+              <i class="fa-solid fa-right-to-bracket text-[11px]"></i>
+              <span>ประวัติการเข้าสู่ระบบ</span>
+            </button>
+            <button type="button" id="audit-subtab-actions" onclick="switchAuditSubTab('actions')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5">
+              <i class="fa-solid fa-list-check text-[11px]"></i>
+              <span>ประวัติการทำรายการ</span>
+            </button>
+          </div>
+          <button type="button" onclick="loadAuditSecurityView()" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-rotate-right text-slate-400"></i>
+            <span>รีเฟรช</span>
+          </button>
+          <button type="button" onclick="exportAuditLog()" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-xs flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-file-excel text-emerald-600"></i>
+            <span>ส่งออก Excel</span>
+          </button>
+        </div>
       </div>
 
-      <!-- Audit Log Table -->
+      <!-- Search & Filter Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex flex-col lg:flex-row gap-3">
+          <div class="relative flex-1">
+            <input type="text" id="audit-search-input" oninput="loadAuditSecurityView(1)" placeholder="ค้นหาชื่อผู้ใช้, กิจกรรม, เป้าหมาย หรือ IP Address..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-500">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+          </div>
+          <select id="audit-status-filter" onchange="loadAuditSecurityView(1)" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-emerald-500">
+            <option value="all">ทุกสถานะ</option>
+            <option value="success">สำเร็จ</option>
+            <option value="failed">ไม่สำเร็จ</option>
+            <option value="pending">รออนุมัติ</option>
+          </select>
+          <select id="audit-period-mode" onchange="onAuditPeriodModeChange()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer">
+            <option value="all">ช่วงเวลา: ทั้งหมด</option>
+            <option value="week">รายสัปดาห์</option>
+            <option value="month">รายเดือน</option>
+            <option value="year">รายปี</option>
+            <option value="custom">เลือกจากปฏิทิน (กำหนดวัน)</option>
+          </select>
+        </div>
+
+        <!-- Period & Calendar Picker Controls -->
+        <div id="audit-period-controls" class="hidden flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <!-- Week Picker -->
+            <div id="audit-week-wrap" class="hidden flex items-center gap-2">
+              <label class="text-slate-600 font-semibold">เลือกสัปดาห์:</label>
+              <input type="week" id="audit-week-picker" onchange="loadAuditSecurityView(1)" class="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+            </div>
+
+            <!-- Month Picker -->
+            <div id="audit-month-wrap" class="hidden flex items-center gap-2">
+              <label class="text-slate-600 font-semibold">เลือกเดือน:</label>
+              <input type="month" id="audit-month-picker" onchange="loadAuditSecurityView(1)" class="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+            </div>
+
+            <!-- Year Picker -->
+            <div id="audit-year-wrap" class="hidden flex items-center gap-2">
+              <label class="text-slate-600 font-semibold">เลือกปี:</label>
+              <select id="audit-year-picker" onchange="loadAuditSecurityView(1)" class="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer">
+              </select>
+            </div>
+
+            <!-- Calendar Date Range Picker -->
+            <div id="audit-custom-wrap" class="hidden flex flex-wrap items-center gap-2">
+              <label class="text-slate-600 font-semibold flex items-center gap-1">
+                <i class="fa-regular fa-calendar text-emerald-600"></i>
+                <span>ตั้งแต่วันที่:</span>
+              </label>
+              <input type="date" id="audit-start-date" onchange="loadAuditSecurityView(1)" class="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+              <span class="text-slate-400">ถึง</span>
+              <input type="date" id="audit-end-date" onchange="loadAuditSecurityView(1)" class="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+            </div>
+
+            <span id="audit-date-range-label" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium"></span>
+          </div>
+
+          <button type="button" onclick="resetAuditDateFilter()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-[11px] flex items-center gap-1 transition">
+            <i class="fa-solid fa-xmark"></i>
+            <span>ล้างตัวกรองเวลา</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Audit / Login Log Table -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
                 <th class="py-3 px-4">วัน-เวลา</th>
-                <th class="py-3 px-4">ผู้ดำเนินการ (User)</th>
-                <th class="py-3 px-4">การกระทำ (Action)</th>
-                <th class="py-3 px-4">เป้าหมาย / ข้อมูลที่เกี่ยวข้อง</th>
-                <th class="py-3 px-4">หมายเลข IP</th>
-                <th class="py-3 px-4 text-center">ผลลัพธ์</th>
+                <th class="py-3 px-4">ผู้ดำเนินการ</th>
+                <th class="py-3 px-4">กิจกรรม</th>
+                <th class="py-3 px-4">รายละเอียด / เป้าหมาย</th>
+                <th class="py-3 px-4">IP Address</th>
+                <th class="py-3 px-4 text-center">สถานะ</th>
+                <th class="py-3 px-4 text-center">ดูรายละเอียด</th>
               </tr>
             </thead>
             <tbody id="audit-table-body" class="divide-y divide-slate-100">
               <!-- Populated by JS -->
             </tbody>
           </table>
+        </div>
+        <div id="audit-pagination-bar" class="px-4 py-3 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+          <span>กำลังโหลด...</span>
         </div>
       </div>
 
@@ -675,7 +791,6 @@
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 class="text-xl sm:text-2xl font-bold text-slate-900 font-doc flex items-center gap-2.5">
-            <span class="w-2.5 h-6 bg-purple-600 rounded-full inline-block"></span>
             <span>ตั้งค่าบัญชีผู้ใช้งาน</span>
           </h1>
           <p class="text-xs sm:text-sm text-slate-500 mt-1">จัดการข้อมูลส่วนตัวของ Super Admin และประวัติการใช้งานระบบ</p>
@@ -710,40 +825,55 @@
             </h3>
             <div class="space-y-3">
               <div>
-                <label class="text-[11px] font-semibold text-slate-600 mb-1 block">ชื่อ–นามสกุล <span class="text-rose-500">*</span></label>
-                <input type="text" id="super-account-fullname" placeholder="ชื่อ นามสกุล" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100 transition">
+                <label class="text-[11px] font-semibold text-slate-600 mb-1 flex items-center justify-between">
+                  <span>ชื่อ–นามสกุล</span>
+                  <span class="text-[10px] font-normal text-slate-400"><i class="fa-solid fa-lock text-[9px] mr-0.5"></i>ข้อมูลจากระบบ LDAP</span>
+                </label>
+                <input type="text" id="super-account-fullname" readonly placeholder="ชื่อ นามสกุล" class="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 text-xs focus:outline-none cursor-not-allowed">
               </div>
               <div>
-                <label class="text-[11px] font-semibold text-slate-600 mb-1 block">ชื่อผู้ใช้งาน (Username)</label>
-                <input type="text" id="super-account-username" placeholder="superadmin" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 text-xs focus:outline-none focus:border-purple-400 transition font-mono">
+                <label class="text-[11px] font-semibold text-slate-600 mb-1 flex items-center justify-between">
+                  <span>ชื่อผู้ใช้งาน (Username)</span>
+                  <span class="text-[10px] font-normal text-slate-400"><i class="fa-solid fa-lock text-[9px] mr-0.5"></i>ข้อมูลจากระบบ LDAP</span>
+                </label>
+                <input type="text" id="super-account-username" readonly placeholder="superadmin" class="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 text-xs focus:outline-none cursor-not-allowed font-mono">
               </div>
               <div>
-                <label class="text-[11px] font-semibold text-slate-600 mb-1 block">อีเมล</label>
-                <input type="email" id="super-account-email" placeholder="superadmin@mof.go.th" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100 transition">
+                <label class="text-[11px] font-semibold text-slate-600 mb-1 flex items-center justify-between">
+                  <span>อีเมล</span>
+                  <span class="text-[10px] font-normal text-slate-400"><i class="fa-solid fa-lock text-[9px] mr-0.5"></i>ข้อมูลจากระบบ LDAP</span>
+                </label>
+                <input type="email" id="super-account-email" readonly placeholder="-" class="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 text-xs focus:outline-none cursor-not-allowed">
               </div>
               <div>
                 <label class="text-[11px] font-semibold text-slate-600 mb-1 block">เบอร์โทรศัพท์</label>
                 <input type="text" id="super-account-phone" placeholder="0XX-XXX-XXXX" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100 transition">
               </div>
               <div>
-                <label class="text-[11px] font-semibold text-slate-600 mb-1 block">หน่วยงาน / กอง / สำนัก</label>
-                <select id="super-account-department" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100 transition cursor-pointer">
-                  <option value="">เลือกหน่วยงาน</option>
-                  <option value="สำนักงานปลัดกระทรวงการคลัง">สำนักงานปลัดกระทรวงการคลัง</option>
-                  <option value="สำนักเทคโนโลยีสารสนเทศ">สำนักเทคโนโลยีสารสนเทศ</option>
-                  <option value="สำนักนโยบายการคลัง">สำนักนโยบายการคลัง</option>
-                  <option value="กรมธนารักษ์">กรมธนารักษ์</option>
-                  <option value="กรมบัญชีกลาง">กรมบัญชีกลาง</option>
-                </select>
+                <label class="text-[11px] font-semibold text-slate-600 mb-1 block">ส่วนงาน / หน่วยงาน / กอง / สำนัก (ใช้กำหนดสิทธิ์จัดการเอกสาร)</label>
+                <input type="text" id="super-account-department" list="super-account-department-list" placeholder="กรอกหรือเลือกส่วนงาน / หน่วยงาน" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100 transition">
+                <datalist id="super-account-department-list">
+                  <option value="สำนักงานปลัดกระทรวงการคลัง"></option>
+                  <option value="สำนักบริหารทรัพยากรบุคคล"></option>
+                  <option value="สำนักบริหารกลาง"></option>
+                  <option value="สำนักนโยบายการคลัง"></option>
+                  <option value="กรมบัญชีกลาง"></option>
+                  <option value="กรมธนารักษ์"></option>
+                  <option value="สำนักงานเศรษฐกิจการคลัง"></option>
+                </datalist>
               </div>
               <div>
                 <label class="text-[11px] font-semibold text-slate-600 mb-1 block">ตำแหน่ง</label>
                 <input type="text" id="super-account-position" placeholder="ตำแหน่งงาน" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100 transition">
               </div>
             </div>
-            <button onclick="saveSuperAccountProfile()" class="w-full py-2.5 bg-purple-700 hover:bg-purple-800 text-white text-xs font-semibold rounded-xl shadow transition flex items-center justify-center gap-2">
+            <button type="button" onclick="saveSuperAccountProfile()" class="w-full py-2.5 bg-purple-700 hover:bg-purple-800 text-white text-xs font-semibold rounded-xl shadow transition flex items-center justify-center gap-2">
               <i class="fa-solid fa-floppy-disk"></i> บันทึกข้อมูล
             </button>
+            <div id="super-account-save-status" class="hidden text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2 flex items-center gap-2">
+              <i class="fa-solid fa-circle-check text-emerald-600"></i>
+              <span>บันทึกข้อมูลโปรไฟล์สำเร็จแล้ว</span>
+            </div>
           </div>
 
         </div>
@@ -799,7 +929,6 @@
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl sm:text-2xl font-bold text-slate-900 font-doc flex items-center gap-2.5">
-              <span class="w-2.5 h-6 bg-rose-600 rounded-full inline-block"></span>
               <span>ศูนย์กู้คืนเอกสารระบบ (Master Document Recovery)</span>
             </h1>
             <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1">
@@ -931,7 +1060,736 @@
 
     </section>
 
+    <!-- ========================================================================= -->
+    <!-- VIEW: CREATE / EDIT DOCUMENT VIEW (แบบเดียวกับหน้าแอดมิน) -->
+    <!-- ========================================================================= -->
+    <section id="view-create-document" class="hidden space-y-6">
+      
+      <!-- View Header with Breadcrumbs -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+            <button type="button" onclick="closeCreateDocView()" class="hover:text-royal-700 flex items-center gap-1 font-medium transition text-royal-600">
+              <i class="fa-solid fa-arrow-left text-[11px]"></i>
+              <span>จัดการเอกสารทั้งหมด</span>
+            </button>
+            <span class="text-slate-300">/</span>
+            <span id="breadcrumb-current-action" class="text-slate-700 font-medium">การสร้างเอกสารดาวน์โหลด</span>
+          </div>
+          <h1 id="create-view-title" class="text-xl sm:text-2xl font-bold text-slate-900 font-doc">
+            การสร้างเอกสารดาวน์โหลด
+          </h1>
+          <p id="create-view-subtitle" class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            การจัดการการสร้างเอกสารดาวน์โหลด
+          </p>
+        </div>
+      </div>
+
+      <!-- Main Creation Form Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs p-6 md:p-8">
+        <form id="create-doc-form" onsubmit="event.preventDefault(); submitCreateDocForm();" class="space-y-1 text-xs">
+          <input type="hidden" id="form-edit-id" value="">
+
+          <!-- Row 1: หมวดหมู่ของเอกสาร -->
+          <div class="form-row">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
+              หมวดหมู่ของเอกสาร <span class="text-rose-500">*</span>
+            </label>
+            <div class="form-input-col space-y-1">
+              <select 
+                id="form-full-category" 
+                required 
+                onchange="handleCategorySelection(this.value)"
+                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition cursor-pointer"
+              >
+                <option value="">เลือกหมวดหมู่</option>
+                <option value="ประกาศ/คำสั่ง">ประกาศ/คำสั่ง</option>
+                <option value="แต่งตั้งคณะกรรมการ">แต่งตั้งคณะกรรมการ</option>
+                <option value="ฝึกอบรม/สัมมนา">ฝึกอบรม/สัมมนา</option>
+                <option value="หนังสือเวียนทั่วไป">หนังสือเวียนทั่วไป</option>
+              </select>
+              <p class="text-[11px] text-slate-400">เลือกหมวดหมู่สำหรับไฟล์ดาวน์โหลดนี้</p>
+            </div>
+          </div>
+
+          <!-- Row 1.5: หมวดหมู่ย่อยของเอกสาร -->
+          <div id="row-sub-category" class="form-row hidden bg-slate-50/60 -mx-6 md:-mx-8 px-6 md:px-8 py-4 border-b border-slate-100 transition-all">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
+              หมวดหมู่ย่อย
+            </label>
+            <div class="form-input-col space-y-1">
+              <select 
+                id="form-full-sub-category" 
+                onchange="window.vayupakUpdateCategoryDestinationHint && window.vayupakUpdateCategoryDestinationHint()"
+                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition cursor-pointer"
+              >
+                <option value="">เลือกหมวดหมู่ย่อย</option>
+              </select>
+              <p class="text-[11px] text-slate-400">เลือกหมวดหมู่ย่อยที่สอดคล้องกับหมวดหมู่หลัก</p>
+              <div id="category-destination-hint" class="hidden mt-1.5"></div>
+            </div>
+          </div>
+
+          <!-- Row: DYNAMIC CATEGORY FIELD (แยกช่อง เลขที่หนังสือ + ลงวันที่ ลว. ของหนังสือ แต่แสดงหน้าเว็บรวมในกรอบเดียว) -->
+          <div id="row-dynamic-number" class="form-row bg-sky-50/40 -mx-6 md:-mx-8 px-6 md:px-8 py-4 transition-all duration-300 border-y border-sky-100">
+            <label id="dynamic-number-label" class="form-label-col font-medium text-royal-900 text-xs sm:text-sm flex items-center gap-1.5">
+              <span>เลขที่หนังสือ / ลว.</span>
+            </label>
+            <div class="form-input-col space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div class="sm:col-span-7 space-y-1">
+                  <label for="form-full-doc-no" class="block text-[11px] font-semibold text-royal-900">เลขที่หนังสือ</label>
+                  <input 
+                    type="text" 
+                    id="form-full-doc-no" 
+                    oninput="updateDocNoDatePreview()"
+                    placeholder="เช่น ที่ พน 0604/ว 2246" 
+                    class="w-full px-3.5 py-2.5 bg-white border border-sky-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition"
+                  >
+                  <p id="dynamic-number-hint" class="text-[11px] text-sky-700 font-medium">
+                    ตัวอย่าง ที่ พน 0604/ว 2246
+                  </p>
+                </div>
+                <div class="sm:col-span-5 space-y-1">
+                  <label for="form-full-date-picker" class="block text-[11px] font-semibold text-royal-900">ลงวันที่ (ลว.)</label>
+                  <div class="relative">
+                    <input 
+                      type="date" 
+                      id="form-full-date-picker" 
+                      class="w-full pl-10 pr-3 py-2.5 bg-white border border-sky-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition cursor-pointer font-medium"
+                      onchange="onDocDatePicked(this.value)"
+                    >
+                    <i class="fa-regular fa-calendar absolute left-3.5 top-3 text-sky-500 text-sm pointer-events-none"></i>
+                    <input type="hidden" id="form-full-date" value="">
+                  </div>
+                  <p class="text-[11px] text-slate-500">
+                    วันที่ลงในหนังสือ (ไม่ใช่วันที่อัปโหลด)
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 4: ชื่อเอกสาร -->
+          <div class="form-row">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
+              ชื่อเอกสาร <span class="text-rose-500">*</span>
+            </label>
+            <div class="form-input-col space-y-1">
+              <input 
+                type="text" 
+                id="form-full-title" 
+                required 
+                placeholder="กรุณาระบุชื่อเอกสาร หากไม่ได้ระบุระบบจะนำชื่อไฟล์มาใช้แทน" 
+                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition font-doc"
+              >
+              <p class="text-[11px] text-slate-400">
+                กรุณาระบุชื่อเอกสาร หากไม่ได้ระบุระบบจะนำชื่อไฟล์มาใช้แทนอัตโนมัติ
+              </p>
+            </div>
+          </div>
+
+          <!-- หน่วยงานเจ้าของเรื่อง & ความเร่งด่วน -->
+          <div class="form-row">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
+              หน่วยงาน / ความเร่งด่วน
+            </label>
+            <div class="form-input-col grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">หน่วยงานเจ้าของเรื่อง</label>
+                <select id="form-full-department" onfocus="this.dataset.prevValue = this.value" onchange="window.vayupakHandleDeptSelectChange(this)" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-sky-500">
+                  <option value="__ADD_NEW_DEPT__">+ เพิ่มหน่วยงานเจ้าของเรื่องใหม่...</option>
+                  <option value="สำนักงานปลัดกระทรวงการคลัง" selected>สำนักงานปลัดกระทรวงการคลัง</option>
+                  <option value="กองคลัง สำนักงานปลัดกระทรวงการคลัง">กองคลัง สป.กค.</option>
+                  <option value="สำนักบริหารทรัพยากรบุคคล">สำนักบริหารทรัพยากรบุคคล</option>
+                  <option value="สำนักงานเศรษฐกิจการคลัง">สำนักงานเศรษฐกิจการคลัง</option>
+                  <option value="กรมบัญชีกลาง">กรมบัญชีกลาง</option>
+                  <option value="กรมสรรพสามิต">กรมสรรพสามิต</option>
+                  <option value="สำนักงาน ป.ป.ช.">สำนักงาน ป.ป.ช.</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">ชั้นความเร็ว</label>
+                <select id="form-full-urgency" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-sky-500">
+                  <option value="ปกติ">ปกติ</option>
+                  <option value="ด่วน">ด่วน</option>
+                  <option value="ด่วนมาก">ด่วนมาก</option>
+                  <option value="ด่วนที่สุด">ด่วนที่สุด</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 5: รายละเอียดเอกสาร -->
+          <div class="form-row">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm flex flex-col gap-1.5">
+              <span>รายละเอียดเอกสาร</span>
+              <button type="button" onclick="autoSummarizeFromSelectedFile(true)" class="self-start px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-semibold flex items-center gap-1 transition" title="สกัดและสรุปใจความสำคัญจากไฟล์ที่แนบ (ประมวลผลภายในเครื่อง 100%)">
+                <i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i>
+                <span>สรุปจากไฟล์</span>
+              </button>
+            </label>
+            <div class="form-input-col space-y-1">
+              <textarea 
+                id="form-full-desc" 
+                rows="4" 
+                placeholder="กรุณาระบุรายละเอียดเอกสาร" 
+                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition leading-relaxed font-doc"
+              ></textarea>
+              <p class="text-[11px] text-slate-400">สรุปใจความสำคัญหรือรายละเอียดของเอกสารฉบับนี้</p>
+            </div>
+          </div>
+
+          <!-- Row 6: Note -->
+          <div class="form-row">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
+              Note
+            </label>
+            <div class="form-input-col space-y-1">
+              <textarea 
+                id="form-full-note" 
+                rows="3" 
+                placeholder="รายละเอียดไฟล์, คำอธิบายของไฟล์, หรือ บ่งบอกลักษณะของไฟล์ว่าเกี่ยวกับอะไรเพื่อไว้ใช้ค้นหาในภายหลัง ซึ่งข้อมูลนี้จะแสดงในหลังบ้านเท่านั้น" 
+                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition leading-relaxed"
+              ></textarea>
+              <p class="text-[11px] text-slate-400">
+                รายละเอียดไฟล์, คำอธิบายของไฟล์, หรือ บ่งบอกลักษณะของไฟล์ว่าเกี่ยวกับอะไรเพื่อไว้ใช้ค้นหาในภายหลัง ซึ่งข้อมูลนี้จะแสดงในหลังบ้านเท่านั้น
+              </p>
+            </div>
+          </div>
+
+          <!-- Row 7: เลือกภาษา -->
+          <div class="form-row">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
+              เลือกภาษา
+            </label>
+            <div class="form-input-col space-y-1">
+              <select 
+                id="form-full-lang" 
+                class="w-full max-w-xs px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition cursor-pointer"
+              >
+                <option value="แสดงทั้งหมด">แสดงทั้งหมด</option>
+                <option value="ภาษาไทย">ภาษาไทย (TH)</option>
+                <option value="English">English (EN)</option>
+              </select>
+              <p class="text-[11px] text-slate-400">กำหนดภาษาของเอกสารสำหรับตัวกรองบนเว็บไซต์</p>
+            </div>
+          </div>
+
+          <!-- Row 9: ระยะเวลากิจกรรม -->
+          <div class="form-row bg-amber-50/40 -mx-6 md:-mx-8 px-6 md:px-8 py-5 border-y border-amber-200/80 transition-all">
+            <label class="form-label-col font-medium text-amber-950 text-xs sm:text-sm flex flex-col gap-1">
+              <span class="flex items-center gap-1.5 font-semibold">
+                <i class="fa-solid fa-calendar-days text-amber-600"></i>
+                <span>ระยะเวลากิจกรรม</span>
+              </span>
+              <span class="text-[11px] text-amber-700 font-normal">
+                (เช่น วันที่จัดอบรม, วันเปิดรับสมัคร)
+              </span>
+            </label>
+            <div class="form-input-col space-y-3">
+              
+              <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" onclick="setPeriodHasTime(false)" id="btn-period-none" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition border border-slate-300 bg-slate-700 text-white shadow-2xs flex items-center gap-1.5">
+                  <i class="fa-solid fa-ban text-[11px]"></i>
+                  <span>ไม่ระบุเวลา</span>
+                </button>
+
+                <button type="button" onclick="setPeriodHasTime(true)" id="btn-period-enable" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition border border-amber-300 bg-white hover:bg-amber-50 text-amber-900 shadow-2xs flex items-center gap-1.5">
+                  <i class="fa-regular fa-calendar-plus text-amber-600"></i>
+                  <span>ระบุระยะเวลา</span>
+                </button>
+              </div>
+
+              <div id="period-inputs-wrapper" class="hidden space-y-3 pt-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-[11px] font-medium text-amber-900">รูปแบบ:</span>
+                  <button type="button" onclick="setPeriodMode('range')" id="period-mode-btn-range" class="px-3 py-1 rounded-lg text-xs font-semibold transition border border-amber-300 bg-amber-500 text-white shadow-2xs flex items-center gap-1.5">
+                    <i class="fa-regular fa-calendar-days text-[11px]"></i> ช่วงวันที่ (เริ่มต้น - สิ้นสุด)
+                  </button>
+                  <button type="button" onclick="setPeriodMode('single')" id="period-mode-btn-single" class="px-3 py-1 rounded-lg text-xs font-medium transition border border-amber-200 bg-white text-slate-700 hover:bg-amber-50 flex items-center gap-1.5">
+                    <i class="fa-regular fa-calendar-check text-amber-600 text-[11px]"></i> วันเดียว
+                  </button>
+                </div>
+
+                <div id="period-range-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                  <div>
+                    <label class="block text-[11px] font-medium text-amber-900 mb-1 flex items-center gap-1">
+                      <i class="fa-regular fa-calendar-plus text-amber-600"></i> วันที่เริ่มต้น:
+                    </label>
+                    <div class="relative">
+                      <input 
+                        type="date" 
+                        id="form-period-start" 
+                        class="w-full pl-9 pr-3 py-2 bg-white border border-amber-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition cursor-pointer font-medium"
+                        onchange="updatePeriodFromPickers()"
+                      >
+                      <i class="fa-regular fa-calendar absolute left-3 top-2.5 text-amber-500 text-xs pointer-events-none"></i>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-medium text-amber-900 mb-1 flex items-center gap-1">
+                      <i class="fa-regular fa-calendar-check text-amber-600"></i> ถึงวันที่ (สิ้นสุด):
+                    </label>
+                    <div class="relative">
+                      <input 
+                        type="date" 
+                        id="form-period-end" 
+                        class="w-full pl-9 pr-3 py-2 bg-white border border-amber-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition cursor-pointer font-medium"
+                        onchange="updatePeriodFromPickers()"
+                      >
+                      <i class="fa-regular fa-calendar absolute left-3 top-2.5 text-amber-500 text-xs pointer-events-none"></i>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="period-single-container" class="hidden max-w-xs">
+                  <label class="block text-[11px] font-medium text-amber-900 mb-1 flex items-center gap-1">
+                    <i class="fa-regular fa-calendar-check text-amber-600"></i> วันที่จัดกิจกรรม / กำหนดการ:
+                  </label>
+                  <div class="relative">
+                    <input 
+                      type="date" 
+                      id="form-period-single" 
+                      class="w-full pl-9 pr-3 py-2 bg-white border border-amber-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition cursor-pointer font-medium"
+                      onchange="updatePeriodFromPickers()"
+                    >
+                    <i class="fa-regular fa-calendar absolute left-3 top-2.5 text-amber-500 text-xs pointer-events-none"></i>
+                  </div>
+                </div>
+
+                <div class="p-3 bg-white rounded-xl border border-amber-200 shadow-2xs space-y-2">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-[11px] text-amber-900 font-semibold flex items-center gap-1.5">
+                      <i class="fa-solid fa-tag text-amber-600"></i>
+                      <span>ข้อความแสดงผลบนหน้าเว็บไซต์:</span>
+                    </span>
+                    <span id="period-badge-preview" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold shadow-2xs">
+                      <i class="fa-regular fa-calendar-days text-amber-600"></i>
+                      <span id="period-display-text">ไม่ได้ระบุระยะเวลา</span>
+                    </span>
+                  </div>
+
+                  <input 
+                    type="text" 
+                    id="form-full-period" 
+                    placeholder="เช่น 10 พ.ย. 2569 - 15 ธ.ค. 2569 หรือ สิ้นสุด 30 พ.ย. 2569" 
+                    class="w-full px-3 py-2 bg-amber-50/30 border border-amber-200 rounded-lg text-slate-800 text-xs focus:outline-none focus:border-amber-500 transition font-sans"
+                    oninput="onPeriodManualChange(this.value)"
+                  >
+                  
+                  <p class="text-[10.5px] text-amber-800/80 leading-relaxed">
+                    💡 เมื่อเลือกวันที่จากปฏิทิน ระบบจะแปลงเป็นปี พ.ศ. ให้โดยอัตโนมัติ และจะไปแสดงเป็นป้ายกำกับระยะเวลาบนหน้าเว็บไซต์
+                  </p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- ประเภทของเอกสาร -->
+          <div class="form-row">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
+              ประเภทของเอกสาร <span class="text-rose-500">*</span>
+            </label>
+            <div class="form-input-col space-y-2">
+              <div class="relative max-w-sm">
+                <select 
+                  id="form-full-doc-type" 
+                  name="doc_type"
+                  class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition cursor-pointer font-medium"
+                  onchange="handleDocTypeChange(this.value)"
+                >
+                  <option value="file">ไฟล์ (ดาวน์โหลด PDF / แนบไฟล์)</option>
+                  <option value="link">ลิงก์ (URL ลิงก์ภายนอก / เว็บไซต์)</option>
+                  <option value="both">ไฟล์และลิงก์ (มีทั้งไฟล์ดาวน์โหลดและลิงก์ภายนอก)</option>
+                </select>
+              </div>
+              <p class="text-[11px] text-slate-400">เลือกว่าเอกสารนี้เป็นไฟล์ดาวน์โหลด ลิงก์ภายนอก หรือมีทั้งไฟล์และลิงก์</p>
+            </div>
+          </div>
+
+          <!-- ไฟล์ดาวน์โหลด -->
+          <div id="row-file-upload" class="form-row bg-rose-50/20 -mx-6 md:-mx-8 px-6 md:px-8 py-4 border-y border-rose-100/60 transition-all">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm flex items-center gap-1.5">
+              <span>ไฟล์ดาวน์โหลด</span> <span class="text-rose-500">*</span>
+            </label>
+            <div class="form-input-col space-y-2">
+              <div 
+                id="form-full-drop-zone" 
+                onclick="document.getElementById('form-full-file-input').click()" 
+                class="border-2 border-dashed border-sky-300 hover:border-sky-500 bg-sky-50/40 hover:bg-sky-50/70 rounded-2xl p-6 text-center cursor-pointer transition"
+              >
+                <input type="file" id="form-full-file-input" accept=".pdf,.doc,.docx" class="hidden" onchange="handleFullFileSelect(event)">
+                
+                <div id="full-drop-idle">
+                  <div class="w-12 h-12 rounded-full bg-white shadow-xs flex items-center justify-center mx-auto text-2xl text-rose-500 mb-2 border border-sky-100">
+                    <i class="fa-solid fa-file-pdf"></i>
+                  </div>
+                  <div class="font-semibold text-slate-700 text-xs sm:text-sm">
+                    คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่
+                  </div>
+                  <div class="text-[11px] text-slate-400 mt-1">
+                    รองรับไฟล์ PDF, DOC, DOCX (ขนาดสูงสุด 50 MB)
+                  </div>
+                </div>
+
+                <div id="full-drop-selected" class="hidden flex items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-sky-200 shadow-2xs">
+                  <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center text-xl flex-shrink-0">
+                      <i class="fa-solid fa-file-pdf"></i>
+                    </div>
+                    <div class="text-left">
+                      <div id="full-file-name" class="font-bold text-slate-800 text-xs sm:text-sm truncate max-w-sm">document.pdf</div>
+                      <div id="full-file-size" class="text-[11px] text-slate-400">1.8 MB</div>
+                    </div>
+                  </div>
+                  <button type="button" onclick="removeFullSelectedFile(event)" class="text-slate-400 hover:text-rose-600 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition" title="นำไฟล์ออก">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                  </button>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-400">
+                เมื่อเลือกไฟล์ หากยังไม่ได้ระบุชื่อเอกสาร ระบบจะดึงชื่อไฟล์มาใส่ในช่อง "ชื่อเอกสาร" ให้อัตโนมัติ
+              </p>
+            </div>
+          </div>
+
+          <!-- ลิงก์เอกสาร / URL -->
+          <div id="row-link-url" class="form-row hidden bg-emerald-50/40 -mx-6 md:-mx-8 px-6 md:px-8 py-4 border-y border-emerald-100 transition-all">
+            <label class="form-label-col font-medium text-emerald-900 text-xs sm:text-sm flex items-center gap-1.5">
+              <span>ลิงก์เอกสาร / URL</span> <span class="text-rose-500">*</span>
+            </label>
+            <div class="form-input-col space-y-1">
+              <div class="relative">
+                <input 
+                  type="url" 
+                  id="form-full-link-url" 
+                  placeholder="https://... เช่น https://mof.go.th/service/form1" 
+                  class="w-full pl-9 pr-3.5 py-2.5 bg-white border border-emerald-300 rounded-xl text-slate-800 text-xs sm:text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition"
+                >
+                <i class="fa-solid fa-link absolute left-3 top-3 text-emerald-500 text-xs"></i>
+              </div>
+              <p class="text-[11px] text-emerald-700 font-medium">
+                เมื่อผู้ใช้งานคลิกที่ปุ่มในหน้าเว็บไซต์ จะเปลี่ยนเป็นปุ่ม "เปิดลิงก์" และนำไปยัง URL นี้ในแท็บใหม่
+              </p>
+            </div>
+          </div>
+
+          <!-- ขอบเขตการเผยแพร่เอกสาร -->
+          <div id="row-display-scope" class="form-row bg-sky-50/50 -mx-6 md:-mx-8 px-6 md:px-8 py-4 border-y border-sky-100 transition-all">
+            <label class="form-label-col font-medium text-slate-800 text-xs sm:text-sm flex flex-col gap-0.5">
+              <span class="flex items-center gap-1.5 font-semibold text-royal-900">
+                <i class="fa-solid fa-display text-sky-600"></i>
+                <span>การเผยแพร่เอกสาร</span>
+              </span>
+              <span class="text-[11px] text-slate-500 font-normal">ขอบเขตการแสดงผลบนหน้าเว็บ</span>
+            </label>
+            <div class="form-input-col space-y-2">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                
+                <label id="scope-card-both" class="relative flex items-start gap-3 p-3.5 bg-white border-2 border-royal-600 rounded-2xl cursor-pointer hover:border-royal-600 transition shadow-2xs">
+                  <input 
+                    type="radio" 
+                    name="display_scope" 
+                    value="both" 
+                    id="scope-radio-both" 
+                    checked 
+                    onchange="handleScopeChange('both')"
+                    class="w-4 h-4 text-royal-600 focus:ring-sky-500 mt-0.5 cursor-pointer"
+                  >
+                  <div class="space-y-1">
+                    <span class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+                      <i class="fa-solid fa-layer-group text-royal-600"></i>
+                      <span>แสดงทั้ง 2 หน้า (หน้าทั้งหมด + หน้าหมวด)</span>
+                    </span>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                      แสดงทั้งในหน้า <strong class="text-royal-800">"หนังสือเวียนทั้งหมด"</strong> และหน้าแท็บ <strong id="scope-target-cat-both" class="text-royal-800">หมวดหมู่ที่เลือก</strong> เพื่อให้ค้นพบได้ง่าย
+                    </p>
+                    <span class="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md font-medium border border-emerald-200">
+                      <i class="fa-solid fa-check"></i> หน้าหลัก + หน้าหมวด
+                    </span>
+                  </div>
+                </label>
+
+                <label id="scope-card-category-only" class="relative flex items-start gap-3 p-3.5 bg-white border-2 border-slate-200 rounded-2xl cursor-pointer hover:border-sky-400 transition shadow-2xs">
+                  <input 
+                    type="radio" 
+                    name="display_scope" 
+                    value="category_only" 
+                    id="scope-radio-category-only" 
+                    onchange="handleScopeChange('category_only')"
+                    class="w-4 h-4 text-royal-600 focus:ring-sky-500 mt-0.5 cursor-pointer"
+                  >
+                  <div class="space-y-1">
+                    <span class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+                      <i class="fa-solid fa-folder-open text-sky-600"></i>
+                      <span>แสดงเฉพาะในหมวดหมู่ที่เลือกเท่านั้น</span>
+                    </span>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                      แสดงเฉพาะเมื่อคลิกเข้าแท็บ <strong id="scope-target-cat-only" class="text-sky-800">หมวดหมู่ที่เลือก</strong> โดยตรงเท่านั้น (<span class="text-rose-600 font-semibold">ไม่แสดง</span> ในหน้า "หนังสือเวียนทั้งหมด")
+                    </p>
+                    <span class="inline-flex items-center gap-1 text-[10px] text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md font-medium border border-sky-200">
+                      <i class="fa-solid fa-filter"></i> เฉพาะหน้าหมวดนี้เท่านั้น
+                    </span>
+                  </div>
+                </label>
+
+              </div>
+
+              <!-- Option เสริม: เผยแพร่เอกสารที่หน้า vayupak.net (circular.php) ด้วยหรือไม่ -->
+              <label id="scope-card-vayupak" class="mt-2 flex items-center justify-between gap-3 p-3.5 bg-white border-2 border-slate-200 rounded-2xl cursor-pointer hover:border-emerald-400 transition shadow-2xs">
+                <div class="flex items-start gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <i class="fa-solid fa-globe text-sm"></i>
+                  </div>
+                  <div class="space-y-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-bold text-slate-900 text-xs sm:text-sm">เผยแพร่เอกสารนี้ที่หน้า vayupak.net ด้วย</span>
+                      <span id="scope-badge-vayupak" class="inline-flex items-center gap-1 text-[10px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md font-medium border border-slate-200">
+                        <i class="fa-solid fa-building text-[9px]"></i> เฉพาะหน้า สป.กค. เท่านั้น
+                      </span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                      เปิดสวิตช์นี้หากต้องการให้เอกสารแสดงบนหน้า <strong class="text-emerald-800">หนังสือเวียน (vayupak.net)</strong> สำหรับหน่วยงานภายนอกด้วย (หากปิดไว้จะแสดงเฉพาะหน้า สป.กค. เท่านั้น)
+                    </p>
+                  </div>
+                </div>
+                <div class="flex-shrink-0">
+                  <input type="checkbox" id="form-full-publish-vayupak" onchange="vayupakSyncVayupakCard()" class="sr-only switch-checkbox">
+                  <div class="w-10 h-6 bg-slate-300 rounded-full transition relative switch-label">
+                    <div class="w-4 h-4 bg-white rounded-full absolute top-1 left-1 transition switch-dot shadow-sm"></div>
+                  </div>
+                </div>
+              </label>
+
+              <p class="text-[11px] text-slate-500">
+                💡 เมื่อผู้ใช้งานเลือกหมวดหมู่แล้ว สามารถเลือกว่าต้องการให้แสดงเฉพาะในหมวดที่เลือก หรือแสดงทั้งในหมวดที่เลือกและหน้าหนังสือเวียนทั้งหมด
+              </p>
+            </div>
+          </div>
+
+          <!-- Row 11: การตั้งค่าสถานะ & ปักหมุด -->
+          <div class="form-row border-b-0">
+            <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
+              การตั้งค่าการเผยแพร่
+            </label>
+            <div class="form-input-col space-y-4 pt-1">
+              <div class="flex flex-col sm:flex-row items-start sm:items-center gap-6">
+                <label id="form-full-is-published-wrap" class="flex items-center gap-3 cursor-pointer transition">
+                  <input type="checkbox" id="form-full-is-published" checked class="sr-only switch-checkbox">
+                  <div class="w-10 h-6 bg-slate-300 rounded-full transition relative switch-label">
+                    <div class="w-4 h-4 bg-white rounded-full absolute top-1 left-1 transition switch-dot shadow-sm"></div>
+                  </div>
+                  <div>
+                    <span class="font-semibold text-slate-800 text-xs">สถานะเปิดใช้งาน</span>
+                    <p id="form-full-is-published-hint" class="text-[11px] text-slate-400">เผยแพร่เอกสารให้ดาวน์โหลดบนเว็บไซต์ทันที</p>
+                  </div>
+                </label>
+
+                <label class="flex items-center gap-3 cursor-pointer">
+                  <input type="checkbox" id="form-full-is-pinned" class="sr-only switch-checkbox">
+                  <div class="w-10 h-6 bg-slate-300 rounded-full transition relative switch-label">
+                    <div class="w-4 h-4 bg-white rounded-full absolute top-1 left-1 transition switch-dot shadow-sm"></div>
+                  </div>
+                  <div>
+                    <span class="font-semibold text-slate-800 text-xs">ปักหมุด (Pin to Top)</span>
+                    <p class="text-[11px] text-slate-400">แสดงลำดับแรกบนหน้าเว็บไซต์</p>
+                  </div>
+                </label>
+              </div>
+
+              <!-- Scheduled Publish Date/Time (24-Hour Thai UI + Quick Presets) -->
+              <div class="p-4 rounded-2xl bg-gradient-to-br from-slate-50 via-indigo-50/40 to-white border border-indigo-200/80 space-y-3">
+                <input type="hidden" id="form-full-publish-start" value="">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center flex-shrink-0">
+                      <i class="fa-regular fa-clock text-sm"></i>
+                    </div>
+                    <div>
+                      <div class="text-xs font-bold text-slate-800">เวลาเผยแพร่ขึ้นหน้าเว็บไซต์</div>
+                      <div class="text-[11px] text-slate-500">เลือกให้ขึ้นทันที หรือกำหนดวัน-เวลาล่วงหน้า</div>
+                    </div>
+                  </div>
+                  <div class="inline-flex items-center bg-slate-200/80 p-1 rounded-xl gap-1 w-full sm:w-auto">
+                    <button type="button" id="form-full-publish-mode-now" onclick="vayupakSetPublishScheduleMode('now', 'form-full')" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-emerald-600 text-white shadow-xs">
+                      <i class="fa-solid fa-bolt text-[11px]"></i>
+                      <span>ขึ้นหน้าเว็บทันที</span>
+                    </button>
+                    <button type="button" id="form-full-publish-mode-schedule" onclick="vayupakSetPublishScheduleMode('schedule', 'form-full')" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900 hover:bg-white/80">
+                      <i class="fa-regular fa-calendar-days text-[11px]"></i>
+                      <span>ตั้งวัน-เวลาล่วงหน้า</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Expandable Date & 24h Time Picker -->
+                <div id="form-full-publish-schedule-panel" class="hidden pt-3 border-t border-indigo-100 space-y-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div class="sm:col-span-6 space-y-1">
+                      <label for="form-full-publish-date" class="block text-[11px] font-semibold text-indigo-950">วันที่ขึ้นหน้าเว็บ</label>
+                      <div class="relative">
+                        <input type="date" id="form-full-publish-date" onchange="vayupakSyncPublishSchedule('form-full')" class="w-full pl-9 pr-3 py-2 bg-white border border-indigo-300 rounded-xl text-slate-800 text-xs font-medium focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition cursor-pointer">
+                        <i class="fa-regular fa-calendar text-indigo-500 text-xs absolute left-3 top-2.5 pointer-events-none"></i>
+                      </div>
+                    </div>
+                    <div class="sm:col-span-6 space-y-1">
+                      <label class="block text-[11px] font-semibold text-indigo-950">เวลาขึ้นหน้าเว็บ (ระบบ 24 ชม.)</label>
+                      <div class="flex items-center gap-1.5">
+                        <div class="relative flex-1">
+                          <select id="form-full-publish-hour" onchange="vayupakSyncPublishSchedule('form-full')" class="w-full px-3 py-2 bg-white border border-indigo-300 rounded-xl text-slate-800 text-xs font-bold font-mono text-center focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 cursor-pointer"></select>
+                        </div>
+                        <span class="text-sm font-bold text-indigo-400">:</span>
+                        <div class="relative flex-1">
+                          <select id="form-full-publish-minute" onchange="vayupakSyncPublishSchedule('form-full')" class="w-full px-3 py-2 bg-white border border-indigo-300 rounded-xl text-slate-800 text-xs font-bold font-mono text-center focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 cursor-pointer"></select>
+                        </div>
+                        <span class="text-xs font-semibold text-indigo-900 px-1">น.</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] text-slate-500 font-medium mr-1">เลือกเวลาด่วน:</span>
+                    <button type="button" onclick="vayupakApplyPublishPreset('plus1h', 'form-full')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-medium transition">อีก 1 ชม.</button>
+                    <button type="button" onclick="vayupakApplyPublishPreset('today1200', 'form-full')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-medium transition">วันนี้ 12:00 น.</button>
+                    <button type="button" onclick="vayupakApplyPublishPreset('today1630', 'form-full')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-medium transition">วันนี้ 16:30 น.</button>
+                    <button type="button" onclick="vayupakApplyPublishPreset('tomorrow0830', 'form-full')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-medium transition">พรุ่งนี้ 08:30 น.</button>
+                    <button type="button" onclick="vayupakApplyPublishPreset('tomorrow0900', 'form-full')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-medium transition">พรุ่งนี้ 09:00 น.</button>
+                  </div>
+
+                  <div id="form-full-publish-summary" class="flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-[11.5px] text-indigo-950 font-medium">
+                    <i class="fa-solid fa-calendar-check text-indigo-600"></i>
+                    <span>กรุณาเลือกวันที่และเวลาที่ต้องการให้เอกสารขึ้นหน้าเว็บ</span>
+                  </div>
+
+                  <p class="text-[11px] text-slate-500 leading-relaxed flex items-start gap-1.5">
+                    <i class="fa-solid fa-eye-slash text-indigo-500 mt-0.5 flex-shrink-0"></i>
+                    <span>ระหว่างที่ยังไม่ถึงเวลา เอกสารจะแสดง<strong>เฉพาะหน้าของผู้ที่อัปโหลดเท่านั้น</strong> คนอื่นจะไม่เห็น และจะขึ้นหน้าเว็บอัตโนมัติเมื่อถึงเวลาที่กำหนด</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Actions -->
+          <div class="pt-6 border-t border-slate-200 flex items-center justify-end gap-3">
+            <button type="button" onclick="closeCreateDocView()" class="px-5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-medium text-xs transition">
+              ยกเลิก
+            </button>
+            <button type="submit" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-royal-600 to-sky-600 hover:from-royal-700 hover:to-sky-700 text-white font-semibold text-xs shadow-md transition flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i>
+              <span>บันทึกข้อมูล</span>
+            </button>
+          </div>
+
+        </form>
+      </div>
+
+    </section>
+
   </main>
+
+  <!-- MODAL: AUDIT DETAIL CARD (รายละเอียดประวัติการทำรายการ) -->
+  <div id="modal-audit-detail" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-800 text-sm sm:text-base font-doc">รายละเอียดประวัติการทำรายการ</h3>
+        <div class="flex items-center gap-2">
+          <span id="audit-detail-status-badge" class="px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">สำเร็จ</span>
+          <button type="button" onclick="closeAuditDetailModal()" class="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+      <div id="audit-detail-body" class="p-6 space-y-4 text-xs sm:text-sm max-h-[75vh] overflow-y-auto custom-scrollbar">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT DEPARTMENT -->
+  <div id="modal-super-dept" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-royal-700 to-sky-700 text-white flex items-center justify-between">
+        <h3 id="super-dept-modal-title" class="font-bold text-sm font-doc">เพิ่มสำนัก / กองใหม่</h3>
+        <button type="button" onclick="closeSuperDeptModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="event.preventDefault(); saveSuperDept();" class="p-5 space-y-4 text-xs">
+        <input type="hidden" id="super-dept-edit-id" value="">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">ชื่อสำนัก / กอง <span class="text-rose-500">*</span></label>
+          <input type="text" id="super-dept-name" required placeholder="เช่น สำนักบริหารกลาง" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-sky-500">
+          <div id="super-dept-match-hint" class="hidden mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] text-amber-950 flex items-start gap-2"></div>
+        </div>
+        <label class="flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" id="super-dept-publish" checked class="w-4 h-4 rounded text-emerald-600">
+          <span class="font-medium text-slate-700">เปิดใช้งานหน่วยงานนี้</span>
+        </label>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" onclick="closeSuperDeptModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 font-medium">ยกเลิก</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-royal-600 hover:bg-royal-700 text-white font-semibold shadow-xs">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT CATEGORY -->
+  <div id="modal-super-cat" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-indigo-700 to-purple-700 text-white flex items-center justify-between">
+        <h3 id="super-cat-modal-title" class="font-bold text-sm font-doc">เพิ่มหมวดหมู่เอกสารใหม่</h3>
+        <button type="button" onclick="closeSuperCatModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="event.preventDefault(); saveSuperCat();" class="p-5 space-y-4 text-xs">
+        <input type="hidden" id="super-cat-edit-id" value="">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">ประเภท / สังกัดหมวดหมู่ใหญ่</label>
+          <select id="super-cat-parent" onchange="onSuperCatParentChange(this.value)" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-indigo-500">
+            <option value="">เป็นหมวดหมู่ใหญ่ (หัวข้อหลัก)</option>
+          </select>
+          <div id="super-cat-custom-parent-wrap" class="hidden mt-2">
+            <input type="text" id="super-cat-custom-parent-name" placeholder="ระบุชื่อหมวดหมู่ใหญ่ใหม่ที่ต้องการสร้าง..." class="w-full px-3.5 py-2 bg-indigo-50/40 border border-indigo-300 rounded-xl text-slate-800 focus:outline-none focus:border-indigo-500">
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">เลือกหมวดหมู่ใหญ่ที่มีอยู่ หรือเลือกกรอกชื่อหมวดหมู่ใหญ่ใหม่เอง</p>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">ชื่อหมวดหมู่ <span class="text-rose-500">*</span></label>
+          <input type="text" id="super-cat-name" required placeholder="เช่น ประกาศ/คำสั่ง หรือ คำสั่งแต่งตั้ง" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">รหัสอ้างอิง (Alias)</label>
+          <input type="text" id="super-cat-alias" placeholder="เช่น announcement-order (ไม่ระบุก็ได้)" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">คำอธิบาย</label>
+          <input type="text" id="super-cat-text" placeholder="คำอธิบายหมวดหมู่" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-indigo-500">
+        </div>
+        <div class="p-3 rounded-xl bg-sky-50/60 border border-sky-200 space-y-2">
+          <label class="block font-semibold text-slate-700 text-[11px]">แสดงผลบนหน้าเว็บไซต์</label>
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="super-cat-show-sp" checked class="w-4 h-4 rounded text-royal-600">
+              <span class="font-medium text-slate-700">หน้า สป.กค. (index)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="super-cat-show-vayupak" checked class="w-4 h-4 rounded text-emerald-600">
+              <span class="font-medium text-slate-700">หน้า vayupak.net (หนังสือเวียน)</span>
+            </label>
+          </div>
+        </div>
+        <label class="flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" id="super-cat-publish" checked class="w-4 h-4 rounded text-emerald-600">
+          <span class="font-medium text-slate-700">เปิดใช้งานหมวดหมู่นี้</span>
+        </label>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" onclick="closeSuperCatModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 font-medium">ยกเลิก</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-xs">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- ==================================================== -->
   <!-- MODAL: ADD / EDIT USER & PERMISSIONS                 -->
@@ -993,17 +1851,24 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label class="block font-semibold text-slate-700 mb-1">สังกัดสำนัก / กอง <span class="text-rose-500">*</span></label>
-              <select id="form-user-dept" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-royal-500 transition">
-                <option value="สำนักบริหารกลาง">สำนักบริหารกลาง</option>
-                <option value="สำนักบริหารทรัพยากรบุคคล">สำนักบริหารทรัพยากรบุคคล</option>
-                <option value="ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร">ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร</option>
-                <option value="สำนักกฎหมาย">สำนักกฎหมาย</option>
-                <option value="กองการพัสดุภาครัฐ">กองการพัสดุภาครัฐ</option>
-                <option value="กองบริหารการคลัง">กองบริหารการคลัง</option>
-                <option value="กลุ่มงานคุ้มครองจริยธรรม">กลุ่มงานคุ้มครองจริยธรรม</option>
-                <option value="สำนักงานรัฐมนตรี">สำนักงานรัฐมนตรี</option>
-              </select>
+              <label class="block font-semibold text-slate-700 mb-1">สังกัดสำนัก / กอง / หน่วยงาน <span class="text-rose-500">*</span></label>
+              <input type="text" id="form-user-dept" list="super-user-dept-list" placeholder="กรอกหรือเลือกส่วนงาน / หน่วยงาน" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-royal-500 transition">
+              <datalist id="super-user-dept-list">
+                <option value="สำนักงานปลัดกระทรวงการคลัง"></option>
+                <option value="สำนักบริหารกลาง"></option>
+                <option value="สำนักบริหารทรัพยากรบุคคล"></option>
+                <option value="สำนักพัฒนาองค์กรและบริหารงานบุคคล"></option>
+                <option value="สำนักนโยบายการคลัง"></option>
+                <option value="ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร"></option>
+                <option value="สำนักกฎหมาย"></option>
+                <option value="กองการพัสดุภาครัฐ"></option>
+                <option value="กองบริหารการคลัง"></option>
+                <option value="กลุ่มงานคุ้มครองจริยธรรม"></option>
+                <option value="สำนักงานรัฐมนตรี"></option>
+                <option value="กรมบัญชีกลาง"></option>
+                <option value="กรมธนารักษ์"></option>
+                <option value="สำนักงานเศรษฐกิจการคลัง"></option>
+              </datalist>
             </div>
 
             <div>
@@ -1060,18 +1925,6 @@
                     <span>เจ้าหน้าที่สารบรรณ (Officer/Editor)</span>
                   </div>
                   <div class="text-[11px] text-slate-500 mt-0.5">สร้าง แก้ไข อัปโหลดไฟล์ และเสนอขออนุมัติ</div>
-                </div>
-              </label>
-
-              <!-- Option: Viewer -->
-              <label class="p-3 rounded-xl border-2 border-slate-200 hover:border-slate-400 cursor-pointer transition flex items-start gap-2.5 bg-slate-50">
-                <input type="radio" name="user_role" value="viewer" onchange="applyRolePreset('viewer')" class="mt-0.5 text-slate-600 focus:ring-slate-500">
-                <div>
-                  <div class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-slate-400"></span>
-                    <span>ผู้ตรวจดูข้อมูล (Viewer)</span>
-                  </div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">สิทธิ์อ่านและดาวน์โหลดเอกสารภายในเท่านั้น</div>
                 </div>
               </label>
 
@@ -1219,8 +2072,8 @@
         <!-- Basic Document Numbers & Dates -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">เลขที่หนังสือ <span class="text-rose-500">*</span></label>
-            <input type="text" id="super-edit-doc-no" required placeholder="เช่น กค 0201.2/ว 1150" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-mono text-xs focus:bg-white focus:outline-none focus:border-royal-600 transition">
+            <label class="block font-semibold text-slate-700 mb-1">เลขที่หนังสือ</label>
+            <input type="text" id="super-edit-doc-no" placeholder="เช่น กค 0201.2/ว 1150" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-mono text-xs focus:bg-white focus:outline-none focus:border-royal-600 transition">
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">วันที่ลงหนังสือ / วันที่ประกาศ</label>
@@ -1407,7 +2260,7 @@
           </div>
 
           <div class="flex items-center gap-6 pt-1">
-            <label class="inline-flex items-center gap-2 cursor-pointer text-xs">
+            <label id="super-edit-doc-published-wrap" class="inline-flex items-center gap-2 cursor-pointer text-xs transition">
               <input type="checkbox" id="super-edit-doc-published" checked class="w-4 h-4 text-purple-600 rounded">
               <span class="font-semibold text-slate-800">เปิดเผยแพร่บนหน้าเว็บไซต์ (Published)</span>
             </label>
@@ -1415,6 +2268,47 @@
               <input type="checkbox" id="super-edit-doc-pinned" class="w-4 h-4 text-purple-600 rounded">
               <span class="font-semibold text-slate-800">ปักหมุดเด่น (Pin to Top)</span>
             </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs">
+              <input type="checkbox" id="super-edit-doc-publish-vayupak" class="w-4 h-4 text-emerald-600 rounded">
+              <span class="font-semibold text-emerald-800">เผยแพร่บน vayupak.net ด้วย</span>
+            </label>
+          </div>
+          <div class="pt-3 border-t border-purple-200/70 space-y-2.5">
+            <input type="hidden" id="super-edit-doc-publish-start" value="">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="text-[11.5px] font-bold text-indigo-950 flex items-center gap-1.5">
+                <i class="fa-regular fa-clock text-indigo-600"></i>
+                <span>เวลาเผยแพร่ขึ้นหน้าเว็บ</span>
+              </span>
+              <div class="inline-flex items-center bg-slate-200/80 p-0.5 rounded-xl gap-1">
+                <button type="button" id="super-edit-doc-publish-mode-now" onclick="vayupakSetPublishScheduleMode('now', 'super-edit-doc')" class="flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 bg-emerald-600 text-white shadow-xs">
+                  <i class="fa-solid fa-bolt text-[10px]"></i>
+                  <span>ขึ้นทันที</span>
+                </button>
+                <button type="button" id="super-edit-doc-publish-mode-schedule" onclick="vayupakSetPublishScheduleMode('schedule', 'super-edit-doc')" class="flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1 text-slate-600 hover:text-slate-900">
+                  <i class="fa-regular fa-calendar-days text-[10px]"></i>
+                  <span>ตั้งเวลาล่วงหน้า</span>
+                </button>
+              </div>
+            </div>
+            <div id="super-edit-doc-publish-schedule-panel" class="hidden space-y-2 bg-white/80 p-3 rounded-xl border border-indigo-200/80">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label for="super-edit-doc-publish-date" class="block text-[11px] font-semibold text-indigo-950 mb-1">วันที่ขึ้นหน้าเว็บ</label>
+                  <input type="date" id="super-edit-doc-publish-date" onchange="vayupakSyncPublishSchedule('super-edit-doc')" class="w-full px-3 py-1.5 bg-white border border-indigo-300 rounded-xl text-slate-800 text-xs font-medium focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-indigo-950 mb-1">เวลา (24 ชม.)</label>
+                  <div class="flex items-center gap-1.5">
+                    <select id="super-edit-doc-publish-hour" onchange="vayupakSyncPublishSchedule('super-edit-doc')" class="flex-1 px-2.5 py-1.5 bg-white border border-indigo-300 rounded-xl text-slate-800 text-xs font-bold font-mono text-center focus:outline-none focus:border-indigo-500"></select>
+                    <span class="font-bold text-indigo-400">:</span>
+                    <select id="super-edit-doc-publish-minute" onchange="vayupakSyncPublishSchedule('super-edit-doc')" class="flex-1 px-2.5 py-1.5 bg-white border border-indigo-300 rounded-xl text-slate-800 text-xs font-bold font-mono text-center focus:outline-none focus:border-indigo-500"></select>
+                    <span class="text-xs font-semibold text-indigo-900">น.</span>
+                  </div>
+                </div>
+              </div>
+              <div id="super-edit-doc-publish-summary" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-950 font-medium"></div>
+            </div>
           </div>
         </div>
 
@@ -1433,14 +2327,14 @@
         </button>
 
         <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-          <button type="button" onclick="deleteCurrentSuperDoc()" class="px-4 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 font-semibold text-xs transition flex items-center gap-1.5">
+          <button type="button" id="super-delete-doc-btn" onclick="deleteCurrentSuperDoc()" class="px-4 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 font-semibold text-xs transition flex items-center gap-1.5">
             <i class="fa-solid fa-trash-can"></i>
             <span>ลบเอกสาร</span>
           </button>
 
           <button type="button" onclick="saveSuperAdminEditDoc()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-700 via-indigo-600 to-royal-700 hover:from-purple-800 hover:to-royal-800 text-white font-bold text-xs sm:text-sm shadow-md transition flex items-center gap-1.5">
             <i class="fa-solid fa-floppy-disk text-amber-300"></i>
-            <span>บันทึกการแก้ไข (Super Admin)</span>
+            <span id="super-save-doc-btn-text">บันทึกการแก้ไข (Super Admin)</span>
           </button>
         </div>
       </div>
@@ -1748,27 +2642,144 @@
     let auditLogs = [];
 
     // --- 2. INITIALIZATION ---
-    document.addEventListener('DOMContentLoaded', () => {
-      loadUsersData();
+    document.addEventListener('DOMContentLoaded', async () => {
+      loadSuperAccountProfile();
+      await loadUsersData();
       loadAuditLogs();
       renderUsersTable();
+      renderPendingUsersAlert();
       renderMasterDocsTable();
       renderAuditLogsTable();
       updateKPICounters();
       updateSuperRecoveryBadge();
     });
 
-    function loadUsersData() {
-      const stored = localStorage.getItem('vayupak_users');
-      if (stored) {
+    window.addEventListener('vayupak:auth-ready', () => {
+      loadSuperAccountProfile();
+    });
+
+    async function loadUsersData() {
+      const token = sessionStorage.getItem('vayupak_auth_token');
+      if (token) {
         try {
-          usersData = JSON.parse(stored);
-        } catch (e) {
-          usersData = DEFAULT_USERS;
+          const res = await fetch(`${window.VAYUPAK_API_BASE}/auth/users`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.success && Array.isArray(json.data)) {
+              usersData = json.data.map(u => ({
+                id: u.id,
+                username: u.username,
+                name: u.name || u.username,
+                email: u.email || '-',
+                department: u.department || '-',
+                role: u.role || 'admin',
+                status: u.status || 'active',
+                permissions: u.role === 'superadmin'
+                  ? ['create_doc', 'approve_doc', 'publish_direct', 'delete_doc', 'manage_users', 'view_audit']
+                  : (u.role === 'director' ? ['create_doc', 'approve_doc', 'publish_direct'] : ['create_doc']),
+                lastLogin: u.last_login ? new Date(u.last_login).toLocaleString('th-TH') : 'ยังไม่เคยเข้าสู่ระบบ',
+                createdAt: u.created_at ? new Date(u.created_at).toLocaleString('th-TH') : '-'
+              }));
+              return;
+            }
+          }
+        } catch (err) {
+          console.error('loadUsersData API error:', err);
         }
-      } else {
-        usersData = DEFAULT_USERS;
-        saveUsersToStorage();
+      }
+      usersData = DEFAULT_USERS;
+    }
+
+    function renderPendingUsersAlert() {
+      const box = document.getElementById('pending-users-alert');
+      const countEl = document.getElementById('pending-users-count');
+      const listEl = document.getElementById('pending-users-list');
+      if (!box || !listEl) return;
+
+      const pending = usersData.filter(u => u.status === 'pending');
+      if (countEl) countEl.textContent = pending.length;
+
+      const badgeUsers = document.getElementById('badge-users-count');
+      if (badgeUsers) {
+        badgeUsers.textContent = pending.length > 0 ? `รอ ${pending.length}` : usersData.length;
+        if (pending.length > 0) {
+          badgeUsers.className = 'bg-amber-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold animate-pulse';
+        }
+      }
+
+      if (pending.length === 0) {
+        box.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      box.classList.remove('hidden');
+      listEl.innerHTML = pending.map(u => `
+        <div class="bg-white border border-amber-200 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div class="text-xs flex-1 min-w-0">
+            <div class="font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-regular fa-user text-amber-600"></i>
+              <span>${u.username}</span>
+              <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">รออนุมัติ</span>
+            </div>
+            <div class="text-slate-600 mt-0.5">
+              สำนักงาน/หน่วยงาน: <strong class="text-slate-800">${u.department || '-'}</strong>
+              <span class="text-slate-400 ml-2">• สมัครเมื่อ ${u.createdAt || '-'}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+            <button type="button" onclick="approvePendingUser('${u.id}', 'admin')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center gap-1">
+              <i class="fa-solid fa-check"></i>
+              <span>อนุมัติ</span>
+            </button>
+            <button type="button" onclick="rejectPendingUser('${u.id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition flex items-center gap-1">
+              <i class="fa-solid fa-xmark"></i>
+              <span>ไม่อนุมัติ</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function approvePendingUser(userId, role = 'admin') {
+      const user = usersData.find(u => u.id === userId);
+      if (!user) return;
+
+      editUser(userId);
+      document.getElementById('user-modal-title').textContent = `อนุมัติผู้ใช้งานใหม่: ${user.username || user.name}`;
+      document.getElementById('user-modal-icon').className = "fa-solid fa-user-check text-emerald-300";
+      document.getElementById('form-user-status').value = 'active';
+      const radioRole = (role === 'admin' || role === 'staff') ? 'officer' : role;
+      const radio = document.querySelector(`input[name="user_role"][value="${radioRole}"]`);
+      if (radio) {
+        radio.checked = true;
+        applyRolePreset(radioRole);
+      }
+      if (!document.getElementById('form-user-dept').value.trim()) {
+        setTimeout(() => document.getElementById('form-user-dept').focus(), 100);
+      }
+    }
+
+    async function rejectPendingUser(userId) {
+      if (!confirm('ยืนยันไม่อนุมัติผู้ใช้งานรายนี้?')) return;
+      const token = sessionStorage.getItem('vayupak_auth_token');
+      try {
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/auth/users/${encodeURIComponent(userId)}/reject`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถดำเนินการได้');
+        await loadUsersData();
+        renderPendingUsersAlert();
+        renderUsersTable();
+        updateKPICounters();
+        showToast('ปฏิเสธคำขอผู้ใช้งานแล้ว', 'info');
+        addAuditLog('ไม่อนุมัติผู้ใช้งานใหม่', userId);
+      } catch (err) {
+        showToast(err.message || 'เกิดข้อผิดพลาด', 'error');
       }
     }
 
@@ -1791,9 +2802,13 @@
     }
 
     function addAuditLog(action, target) {
+      const authUser = window.vayupakAuthUser || (() => {
+        try { return JSON.parse(sessionStorage.getItem('vayupak_auth_user') || 'null'); } catch { return null; }
+      })();
+      const actorName = (authUser && (authUser.full_name || authUser.name || authUser.username)) || 'Super Admin';
       const newLog = {
         time: new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'medium' }),
-        user: "ดร.วิทวัส พัฒนพงศ์",
+        user: actorName,
         action: action,
         target: target,
         ip: "10.240.12.88 (ภายใน)",
@@ -1801,6 +2816,9 @@
       };
       auditLogs.unshift(newLog);
       localStorage.setItem('vayupak_audit_logs', JSON.stringify(auditLogs));
+      if (typeof window.vayupakAddUserActivityLog === 'function') {
+        window.vayupakAddUserActivityLog(action, target);
+      }
       renderAuditLogsTable();
     }
 
@@ -1866,7 +2884,11 @@
     });
 
     // --- 3. TAB SWITCHING ---
+    let lastSuperTab = 'users';
     function switchSuperTab(tabId) {
+      lastSuperTab = tabId;
+      const createView = document.getElementById('view-create-document');
+      if (createView) createView.classList.add('hidden');
       const tabs = ['users', 'docs', 'departments', 'audit', 'recovery', 'account'];
       tabs.forEach(t => {
         const section = document.getElementById(`section-${t}`);
@@ -1902,6 +2924,10 @@
 
       if (tabId === 'recovery') {
         renderSuperRecoveryView();
+      } else if (tabId === 'departments') {
+        loadSuperStructure();
+      } else if (tabId === 'audit') {
+        loadAuditSecurityView();
       } else if (tabId === 'account') {
         loadSuperAccountProfile();
         renderSuperActivityHistory();
@@ -1940,7 +2966,7 @@
             <i class="fa-solid fa-user-tie text-[10px] text-amber-600"></i>
             <span>ผอ.สำนัก/ผู้อนุมัติ</span>
           </span>`;
-        } else if (u.role === 'officer') {
+        } else if (u.role === 'officer' || u.role === 'admin') {
           roleBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 border border-blue-200">
             <i class="fa-solid fa-pen-nib text-[10px] text-blue-600"></i>
             <span>เจ้าหน้าที่สารบรรณ</span>
@@ -1965,9 +2991,15 @@
           `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-medium">${permLabels[p] || p}</span>`
         ).join(' ') || '<span class="text-[11px] text-slate-400">อ่านเท่านั้น</span>';
 
-        // Status Switch Toggle
+        // Status Switch Toggle / Pending Badge
         const isActive = u.status === 'active';
-        const statusHtml = `
+        const isPending = u.status === 'pending';
+        const statusHtml = isPending ? `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+            <span>รออนุมัติ</span>
+          </span>
+        ` : `
           <button onclick="toggleUserStatus('${u.id}')" title="คลิกเพื่อสลับสถานะ (เปิด/ระงับ)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition ${
             isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
           }">
@@ -2050,8 +3082,13 @@
           u.department.toLowerCase().includes(q) || 
           u.position.toLowerCase().includes(q);
 
-        const matchRole = roleFilter === 'all' || u.role === roleFilter;
-        const matchStatus = statusFilter === 'all' || u.status === statusFilter;
+        const matchRole = roleFilter === 'all'
+          || (roleFilter === 'officer' ? ['officer', 'admin', 'staff'].includes(u.role) : u.role === roleFilter);
+        const st = String(u.status || '').toLowerCase();
+        const matchStatus = statusFilter === 'all'
+          || (statusFilter === 'active' ? ['active', 'approved'].includes(st)
+            : statusFilter === 'suspended' ? ['suspended', 'disabled', 'inactive'].includes(st)
+            : st === statusFilter);
 
         return matchQ && matchRole && matchStatus;
       });
@@ -2086,15 +3123,16 @@
       document.getElementById('user-modal-title').textContent = `แก้ไขผู้ใช้งาน: ${user.name}`;
       document.getElementById('user-modal-icon').className = "fa-solid fa-user-pen text-amber-300";
       document.getElementById('form-user-id').value = user.id;
-      document.getElementById('form-user-name').value = user.name;
-      document.getElementById('form-user-position').value = user.position;
-      document.getElementById('form-user-email').value = user.email;
+      document.getElementById('form-user-name').value = user.name || "";
+      document.getElementById('form-user-position').value = user.position || "";
+      document.getElementById('form-user-email').value = (user.email && user.email !== '-') ? user.email : "";
       document.getElementById('form-user-phone').value = user.phone || "";
-      document.getElementById('form-user-dept').value = user.department;
-      document.getElementById('form-user-status').value = user.status;
+      document.getElementById('form-user-dept').value = (user.department && user.department !== '-') ? user.department : "";
+      document.getElementById('form-user-status').value = user.status === 'active' ? 'active' : 'suspended';
 
-      // Select role
-      const radio = document.querySelector(`input[name="user_role"][value="${user.role}"]`);
+      // Select role (map backend 'admin'/'staff' to radio 'officer')
+      const radioRole = (user.role === 'admin' || user.role === 'staff') ? 'officer' : user.role;
+      const radio = document.querySelector(`input[name="user_role"][value="${radioRole}"]`);
       if (radio) radio.checked = true;
 
       // Set granular permissions
@@ -2126,18 +3164,24 @@
       document.getElementById('perm-view-audit').checked = isSuper || isDirector;
     }
 
-    function saveUserForm() {
+    async function saveUserForm() {
       const id = document.getElementById('form-user-id').value;
       const name = document.getElementById('form-user-name').value.trim();
       const position = document.getElementById('form-user-position').value.trim();
       const email = document.getElementById('form-user-email').value.trim();
       const phone = document.getElementById('form-user-phone').value.trim();
-      const dept = document.getElementById('form-user-dept').value;
+      const dept = document.getElementById('form-user-dept').value.trim();
       const status = document.getElementById('form-user-status').value;
       const role = document.querySelector('input[name="user_role"]:checked')?.value || 'officer';
 
-      if (!name || !email || !position) {
-        showToast('กรุณากรอกชื่อ-สกุล ตำแหน่ง และอีเมลให้ครบถ้วน', 'error');
+      if (!name) {
+        showToast('กรุณากรอกชื่อ-สกุลให้ครบถ้วน', 'error');
+        document.getElementById('form-user-name').focus();
+        return;
+      }
+      if (!dept) {
+        showToast('กรุณาระบุสังกัดสำนัก / กอง / หน่วยงาน', 'error');
+        document.getElementById('form-user-dept').focus();
         return;
       }
 
@@ -2156,9 +3200,45 @@
         officer: "เจ้าหน้าที่สารบรรณ",
         viewer: "ผู้ตรวจดูข้อมูล"
       };
+      const apiRole = (role === 'officer' || role === 'viewer') ? 'admin' : role;
 
       if (id) {
-        // Edit existing
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        if (token) {
+          try {
+            const res = await fetch(`${window.VAYUPAK_API_BASE}/auth/users/${encodeURIComponent(id)}`, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                name,
+                email,
+                department: dept,
+                role: apiRole,
+                status
+              })
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.success) {
+              showToast(json.message || 'ไม่สามารถบันทึกข้อมูลผู้ใช้งานได้', 'error');
+              return;
+            }
+            await loadUsersData();
+            renderPendingUsersAlert();
+            renderUsersTable();
+            updateKPICounters();
+            closeUserModal();
+            showToast(`บันทึกการแก้ไขข้อมูลของ "${name}" สำเร็จ`, 'success');
+            return;
+          } catch (err) {
+            showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อบันทึกข้อมูลได้', 'error');
+            return;
+          }
+        }
+
+        // Fallback local update
         const idx = usersData.findIndex(u => u.id === id);
         if (idx !== -1) {
           usersData[idx] = {
@@ -2169,7 +3249,7 @@
             phone,
             department: dept,
             status,
-            role,
+            role: apiRole,
             roleName: roleNames[role],
             permissions: perms
           };
@@ -2204,22 +3284,45 @@
     }
 
     // --- 7. TOGGLE USER STATUS & DELETE ---
-    function toggleUserStatus(userId) {
+    async function toggleUserStatus(userId) {
       const idx = usersData.findIndex(u => u.id === userId);
       if (idx === -1) return;
       const user = usersData[idx];
       const newStatus = user.status === 'active' ? 'suspended' : 'active';
-      user.status = newStatus;
-      saveUsersToStorage();
-      renderUsersTable();
-      updateKPICounters();
+      const token = sessionStorage.getItem('vayupak_auth_token');
+      if (!token) {
+        showToast('ไม่พบสิทธิ์ผู้ดูแลระบบ กรุณาเข้าสู่ระบบใหม่', 'error');
+        return;
+      }
 
-      const actionText = newStatus === 'active' ? 'เปิดใช้งานบัญชี' : 'ระงับการใช้งานชั่วคราว';
-      addAuditLog(actionText, `${user.name} (${user.id})`);
-      showToast(`${actionText} ของ "${user.name}" สำเร็จ`, newStatus === 'active' ? 'success' : 'warning');
+      try {
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/auth/users/${encodeURIComponent(userId)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ status: newStatus })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          showToast(json.message || 'ไม่สามารถเปลี่ยนสถานะบัญชีได้', 'error');
+          return;
+        }
+
+        user.status = newStatus;
+        saveUsersToStorage();
+        renderUsersTable();
+        updateKPICounters();
+
+        const actionText = newStatus === 'active' ? 'เปิดใช้งานบัญชี' : 'ระงับการใช้งานชั่วคราว';
+        showToast(`${actionText} ของ "${user.name}" สำเร็จ`, newStatus === 'active' ? 'success' : 'warning');
+      } catch (err) {
+        showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อเปลี่ยนสถานะบัญชีได้', 'error');
+      }
     }
 
-    function deleteUser(userId) {
+    async function deleteUser(userId) {
       const user = usersData.find(u => u.id === userId);
       if (!user) return;
       if (user.role === 'superadmin' && usersData.filter(u => u.role === 'superadmin').length <= 1) {
@@ -2227,13 +3330,40 @@
         return;
       }
 
-      if (confirm(`คุณแน่ใจหรือไม่ว่าต้องการลบบัญชีผู้ใช้งาน "${user.name}" ออกจากระบบอย่างถาวร?`)) {
+      const confirmed = await window.vayupakConfirmDelete({
+        title: 'ยืนยันการลบบัญชีผู้ใช้งาน',
+        messageHtml: `คุณแน่ใจหรือไม่ว่าต้องการลบบัญชีผู้ใช้งาน <strong>${escapeHtml(user.name || user.username || '-')}</strong> ออกจากระบบ?<br><span class="text-rose-600 font-medium">บัญชีที่ถูกลบจะไม่สามารถเข้าสู่ระบบได้อีก</span>`,
+        confirmText: 'ยืนยันการลบ'
+      });
+      if (!confirmed) {
+        return;
+      }
+
+      const token = sessionStorage.getItem('vayupak_auth_token');
+      if (!token) {
+        showToast('ไม่พบสิทธิ์ผู้ดูแลระบบ กรุณาเข้าสู่ระบบใหม่', 'error');
+        return;
+      }
+
+      try {
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/auth/users/${encodeURIComponent(userId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          showToast(json.message || 'ไม่สามารถลบบัญชีผู้ใช้งานได้', 'error');
+          return;
+        }
+
         usersData = usersData.filter(u => u.id !== userId);
         saveUsersToStorage();
+        renderPendingUsersAlert();
         renderUsersTable();
         updateKPICounters();
-        addAuditLog('ลบบัญชีผู้ใช้งาน', `${user.name} (${userId})`);
         showToast(`ลบบัญชีผู้ใช้งาน "${user.name}" เรียบร้อยแล้ว`, 'info');
+      } catch (err) {
+        showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อลบบัญชีผู้ใช้งานได้', 'error');
       }
     }
 
@@ -2269,30 +3399,671 @@
       closeResetPwdModal();
     }
 
-    // --- 9. MASTER DOCUMENTS TABLE ---
-    function renderMasterDocsTable(filtered = null) {
-      let docs = [];
-      const stored = localStorage.getItem('vayupak_admin_docs');
-      if (stored) {
-        try { docs = JSON.parse(stored); } catch(e) {}
-      }
+    // --- 9. MASTER DOCUMENTS TABLE (ดึงข้อมูลจริงจาก PostgreSQL Backend API + Pagination) ---
+    let superAdminDocsCache = [];
+    let superDocPage = 1;
+    let superDocTotalPages = 1;
+    let superDocTotalItems = 0;
+    const SUPER_DOC_LIMIT = 20;
+    let superDocFiltersLoaded = false;
 
-      // If empty, fetch from documents.json and save to localStorage
-      if (!docs || docs.length === 0) {
-        fetch('assets/data/documents.json')
-          .then(res => res.json())
-          .then(data => {
-            docs = data;
-            localStorage.setItem('vayupak_admin_docs', JSON.stringify(docs));
-            populateDocsTbody(filtered !== null ? filtered : docs);
-          })
-          .catch(() => populateDocsTbody([]));
-      } else {
-        populateDocsTbody(filtered !== null ? filtered : docs);
+    let superDeptsCache = [];
+    let superCatsCache = [];
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    async function loadSuperStructure() {
+      try {
+        const [deptRes, catRes] = await Promise.all([
+          fetch(`${window.VAYUPAK_API_BASE}/departments?all=true`),
+          fetch(`${window.VAYUPAK_API_BASE}/categories?all=true`)
+        ]);
+        if (deptRes.ok) {
+          const deptJson = await deptRes.json();
+          superDeptsCache = Array.isArray(deptJson.data) ? deptJson.data : [];
+        }
+        if (catRes.ok) {
+          const catJson = await catRes.json();
+          superCatsCache = Array.isArray(catJson.data) ? catJson.data : [];
+        }
+        renderSuperDepartmentsList();
+        renderSuperCategoriesList();
+        syncCreateFormStructureSelects();
+      } catch (err) {
+        console.error('loadSuperStructure error:', err);
+        showToast('ไม่สามารถโหลดข้อมูลโครงสร้างสำนักและหมวดหมู่ได้', 'error');
       }
     }
 
-    function populateDocsTbody(docs) {
+    function syncCreateFormStructureSelects() {
+      const formDept = document.getElementById('form-full-department');
+      if (formDept && superDeptsCache.length > 0) {
+        const prev = formDept.value;
+        formDept.innerHTML = '';
+        const addOpt = document.createElement('option');
+        addOpt.value = '__ADD_NEW_DEPT__';
+        addOpt.textContent = '+ เพิ่มหน่วยงานเจ้าของเรื่องใหม่...';
+        formDept.appendChild(addOpt);
+        const activeDepts = superDeptsCache.filter(d => d.publish !== false);
+        activeDepts.forEach(d => {
+          const opt = document.createElement('option');
+          opt.value = d.name;
+          opt.textContent = d.name;
+          formDept.appendChild(opt);
+        });
+        if (prev && prev !== '__ADD_NEW_DEPT__' && activeDepts.some(d => d.name === prev)) {
+          formDept.value = prev;
+        } else if (activeDepts.length > 0) {
+          formDept.value = activeDepts[0].name;
+        }
+        formDept.dataset.prevValue = formDept.value;
+      }
+
+      const formCat = document.getElementById('form-full-category');
+      if (formCat && superCatsCache.length > 0) {
+        const WEBSITE_MAIN_ORDER = ['ประกาศ/คำสั่ง', 'แต่งตั้งคณะกรรมการ', 'ฝึกอบรม/สัมมนา', 'หนังสือเวียนทั่วไป'];
+        const prev = formCat.value;
+        formCat.innerHTML = '<option value="">เลือกหมวดหมู่</option>';
+        const activeMains = superCatsCache
+          .filter(c => !c.parent_id && c.publish !== false && (
+            WEBSITE_MAIN_ORDER.includes(c.name) ||
+            superCatsCache.some(sub => Number(sub.parent_id) === Number(c.id)) ||
+            Number(c.id) >= 80
+          ))
+          .sort((a, b) => {
+            const ia = WEBSITE_MAIN_ORDER.indexOf(a.name);
+            const ib = WEBSITE_MAIN_ORDER.indexOf(b.name);
+            if (ia !== -1 && ib !== -1) return ia - ib;
+            if (ia !== -1) return -1;
+            if (ib !== -1) return 1;
+            return (Number(a.id) || 0) - (Number(b.id) || 0);
+          });
+        activeMains.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.name;
+          opt.textContent = c.name;
+          formCat.appendChild(opt);
+          const subs = Array.from(new Set(
+            superCatsCache
+              .filter(sub => Number(sub.parent_id) === Number(c.id) && sub.publish !== false)
+              .map(s => s.name)
+          ));
+          if (subs.length > 0 && typeof SUB_CATEGORIES_MAP === 'object') {
+            SUB_CATEGORIES_MAP[c.name] = subs;
+          }
+        });
+        if (prev) formCat.value = prev;
+      }
+      superDocFiltersLoaded = false;
+    }
+
+    function renderSuperDepartmentsList() {
+      const container = document.getElementById('super-depts-list');
+      const countEl = document.getElementById('super-depts-count');
+      const q = (document.getElementById('super-dept-search')?.value || '').trim().toLowerCase();
+      if (!container) return;
+
+      const list = superDeptsCache.filter(d => !q || (d.name || '').toLowerCase().includes(q));
+      if (countEl) countEl.textContent = `${superDeptsCache.length} หน่วยงาน`;
+
+      if (list.length === 0) {
+        container.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">ไม่พบข้อมูลสำนัก / กอง</div>';
+        return;
+      }
+
+      container.innerHTML = list.map((d, idx) => {
+        const isActive = d.publish !== false;
+        const docCnt = Number(d.doc_count) || 0;
+        return `
+          <div class="p-3.5 flex items-center justify-between gap-3 ${isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80 opacity-70'} transition">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-8 h-8 rounded-lg ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-200 text-slate-500'} flex items-center justify-center font-bold text-xs shrink-0">${String(idx + 1).padStart(2, '0')}</div>
+              <div class="min-w-0">
+                <div class="font-semibold text-slate-800 text-xs sm:text-sm truncate">${escapeHtml(d.name)}</div>
+                <div class="text-[11px] text-slate-400">เอกสารในระบบ: ${docCnt.toLocaleString()} รายการ</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="toggleSuperDeptPublish(${d.id}, ${isActive})" class="text-[11px] px-2.5 py-0.5 rounded-full font-semibold border transition ${isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'}" title="คลิกเพื่อสลับสถานะ">
+                ${isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
+              </button>
+              <button type="button" onclick="openSuperDeptModal(${d.id})" class="w-7 h-7 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 flex items-center justify-center transition" title="แก้ไข">
+                <i class="fa-solid fa-pen text-[11px]"></i>
+              </button>
+              <button type="button" onclick="deleteSuperDept(${d.id}, ${docCnt})" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition" title="ลบ">
+                <i class="fa-solid fa-trash-can text-[11px]"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSuperCategoriesList() {
+      const container = document.getElementById('super-cats-list');
+      const countEl = document.getElementById('super-cats-count');
+      const q = (document.getElementById('super-cat-search')?.value || '').trim().toLowerCase();
+      if (!container) return;
+
+      const WEBSITE_MAIN_ORDER = ['ประกาศ/คำสั่ง', 'แต่งตั้งคณะกรรมการ', 'ฝึกอบรม/สัมมนา', 'หนังสือเวียนทั่วไป'];
+      const subsByParent = new Map();
+      superCatsCache.filter(c => c.parent_id).forEach(sub => {
+        const pid = Number(sub.parent_id);
+        if (!subsByParent.has(pid)) subsByParent.set(pid, []);
+        subsByParent.get(pid).push(sub);
+      });
+
+      const mains = superCatsCache
+        .filter(c => !c.parent_id && (
+          WEBSITE_MAIN_ORDER.includes(c.name) ||
+          (subsByParent.get(Number(c.id)) || []).length > 0 ||
+          Number(c.id) >= 80
+        ))
+        .sort((a, b) => {
+          const ia = WEBSITE_MAIN_ORDER.indexOf(a.name);
+          const ib = WEBSITE_MAIN_ORDER.indexOf(b.name);
+          if (ia !== -1 && ib !== -1) return ia - ib;
+          if (ia !== -1) return -1;
+          if (ib !== -1) return 1;
+          return (Number(a.id) || 0) - (Number(b.id) || 0);
+        });
+
+      const filteredMains = mains.filter(m => {
+        if (!q) return true;
+        const mMatch = (m.name || '').toLowerCase().includes(q) || (m.alias || '').toLowerCase().includes(q);
+        const childMatch = (subsByParent.get(Number(m.id)) || []).some(s => (s.name || '').toLowerCase().includes(q));
+        return mMatch || childMatch;
+      });
+
+      const totalSubCount = mains.reduce((sum, m) => sum + (subsByParent.get(Number(m.id)) || []).length, 0);
+      if (countEl) countEl.textContent = `${mains.length} หมวดใหญ่ / ${totalSubCount} หมวดย่อย`;
+
+      if (filteredMains.length === 0) {
+        container.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">ไม่พบข้อมูลหมวดหมู่เอกสาร</div>';
+        return;
+      }
+
+      container.innerHTML = filteredMains.map((c, idx) => {
+        const isActive = c.publish !== false;
+        const allSubs = subsByParent.get(Number(c.id)) || [];
+        const docCnt = (Number(c.doc_count) || 0) + allSubs.reduce((sum, s) => sum + (Number(s.doc_count) || 0), 0);
+        const visibleSubs = q
+          ? allSubs.filter(s => (s.name || '').toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q))
+          : allSubs;
+
+        const subsHtml = visibleSubs.length > 0 ? `
+          <div class="bg-slate-50/70 border-t border-slate-100 pl-6 pr-3 py-2 space-y-1.5">
+            ${visibleSubs.map(sub => {
+              const subActive = sub.publish !== false;
+              const subDocCnt = Number(sub.doc_count) || 0;
+              const circularTab = window.VAYUPAK_CIRCULAR_DEST_MAP ? window.VAYUPAK_CIRCULAR_DEST_MAP[sub.name] : null;
+              const portalBadge = circularTab
+                ? `<span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium" title="รองรับแสดงบนหน้าหนังสือเวียน (vayupak.net)"><i class="fa-solid fa-globe text-[9px]"></i>vayupak.net: ${escapeHtml(circularTab)}</span>`
+                : `<span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 font-medium" title="แสดงเฉพาะหน้า สป.กค. (index.php)">สป.กค. เท่านั้น</span>`;
+              return `
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/80 ${subActive ? '' : 'opacity-65'} hover:border-indigo-200 transition">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="text-indigo-400 text-xs font-bold">↳</span>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-medium text-slate-800 text-xs truncate">${escapeHtml(sub.name)}</span>
+                        ${portalBadge}
+                      </div>
+                      <div class="text-[10.5px] text-slate-400">เอกสาร: ${subDocCnt.toLocaleString()} รายการ</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" onclick="toggleSuperCatPublish(${sub.id}, ${subActive})" class="text-[10.5px] px-2 py-0.5 rounded-full font-semibold border transition ${subActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'}">
+                      ${subActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
+                    </button>
+                    <button type="button" onclick="openSuperCatModal(${sub.id})" class="w-6 h-6 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 flex items-center justify-center transition" title="แก้ไขหมวดหมู่ย่อย">
+                      <i class="fa-solid fa-pen text-[10px]"></i>
+                    </button>
+                    <button type="button" onclick="deleteSuperCat(${sub.id}, ${subDocCnt}, false)" class="w-6 h-6 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition" title="ลบหมวดหมู่ย่อย">
+                      <i class="fa-solid fa-trash-can text-[10px]"></i>
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '';
+
+        return `
+          <div class="${isActive ? '' : 'opacity-75'}">
+            <div class="p-3.5 flex items-center justify-between gap-3 ${isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80'} transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl ${isActive ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-slate-300 text-slate-600'} flex items-center justify-center font-bold text-xs shrink-0">${String(idx + 1).padStart(2, '0')}</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">${escapeHtml(c.name)}</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">${allSubs.length} หมวดย่อย</span>
+                  </div>
+                  <div class="text-[11px] text-slate-400 truncate">รหัส: ${escapeHtml(c.alias || '-')} • เอกสาร: ${docCnt.toLocaleString()} รายการ</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="openSuperCatModal(null, ${c.id})" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold flex items-center gap-1 transition" title="เพิ่มหมวดหมู่ย่อยในหัวข้อนี้">
+                  <i class="fa-solid fa-plus text-[9px]"></i>
+                  <span>ย่อย</span>
+                </button>
+                <button type="button" onclick="toggleSuperCatPublish(${c.id}, ${isActive})" class="text-[11px] px-2.5 py-0.5 rounded-full font-semibold border transition ${isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'}" title="คลิกเพื่อสลับสถานะ">
+                  ${isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
+                </button>
+                <button type="button" onclick="openSuperCatModal(${c.id})" class="w-7 h-7 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 flex items-center justify-center transition" title="แก้ไขหมวดหมู่ใหญ่">
+                  <i class="fa-solid fa-pen text-[11px]"></i>
+                </button>
+                <button type="button" onclick="deleteSuperCat(${c.id}, ${docCnt}, true)" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition" title="ลบหมวดหมู่ใหญ่">
+                  <i class="fa-solid fa-trash-can text-[11px]"></i>
+                </button>
+              </div>
+            </div>
+            ${subsHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openSuperDeptModal(id = null) {
+      const dept = id ? superDeptsCache.find(d => Number(d.id) === Number(id)) : null;
+      document.getElementById('super-dept-edit-id').value = dept ? dept.id : '';
+      document.getElementById('super-dept-modal-title').textContent = dept ? 'แก้ไขชื่อสำนัก / กอง' : 'เพิ่มสำนัก / กองใหม่';
+      const nameInput = document.getElementById('super-dept-name');
+      const hintBox = document.getElementById('super-dept-match-hint');
+      if (nameInput) nameInput.value = dept ? (dept.name || '') : '';
+      document.getElementById('super-dept-publish').checked = dept ? (dept.publish !== false) : true;
+
+      const updateMatchHint = () => {
+        if (!hintBox || !nameInput) return;
+        const val = nameInput.value.trim();
+        const otherNames = superDeptsCache
+          .filter(d => !dept || Number(d.id) !== Number(dept.id))
+          .map(d => d.name)
+          .filter(Boolean);
+        const matched = val && typeof window.vayupakFindMatchedDepartmentName === 'function'
+          ? window.vayupakFindMatchedDepartmentName(val, otherNames)
+          : null;
+        if (matched) {
+          hintBox.innerHTML = `<i class="fa-solid fa-circle-info text-amber-600 mt-0.5 flex-shrink-0"></i><div>พบหน่วยงานที่ตรงกันอยู่แล้วในระบบ: <strong>${escapeHtml(matched)}</strong><br><span class="text-amber-800">${dept ? 'ไม่สามารถเปลี่ยนชื่อให้ซ้ำกับหน่วยงานอื่นได้' : 'ระบบจะเลือกใช้หน่วยงานเดิมแทนโดยไม่สร้างซ้ำ'}</span></div>`;
+          hintBox.classList.remove('hidden');
+        } else {
+          hintBox.classList.add('hidden');
+          hintBox.innerHTML = '';
+        }
+      };
+      if (nameInput) nameInput.oninput = updateMatchHint;
+      updateMatchHint();
+      document.getElementById('modal-super-dept').classList.remove('hidden');
+    }
+
+    function closeSuperDeptModal() {
+      document.getElementById('modal-super-dept').classList.add('hidden');
+    }
+
+    async function saveSuperDept() {
+      const id = document.getElementById('super-dept-edit-id').value.trim();
+      const name = document.getElementById('super-dept-name').value.trim();
+      const publish = document.getElementById('super-dept-publish').checked;
+      if (!name) return;
+
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const url = id ? `${window.VAYUPAK_API_BASE}/departments/${id}` : `${window.VAYUPAK_API_BASE}/departments`;
+        const res = await fetch(url, {
+          method: id ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ name, publish })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถบันทึกสำนัก/กองได้');
+        closeSuperDeptModal();
+        showToast(
+          json.existed
+            ? (json.message || `พบหน่วยงาน "${json.data?.name || name}" มีอยู่ในระบบแล้ว จึงใช้รายการเดิมแทน`)
+            : (id ? 'แก้ไขสำนัก/กองเรียบร้อยแล้ว' : 'เพิ่มสำนัก/กองใหม่เรียบร้อยแล้ว'),
+          'success'
+        );
+        if (!json.existed) {
+          addAuditLog(id ? 'แก้ไขสำนัก/กอง' : 'เพิ่มสำนัก/กอง', name);
+        }
+        await loadSuperStructure();
+      } catch (err) {
+        showToast(err.message || 'เกิดข้อผิดพลาด', 'error');
+      }
+    }
+
+    async function toggleSuperDeptPublish(id, currentPublish) {
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/departments/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ publish: !currentPublish })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถเปลี่ยนสถานะได้');
+        showToast('อัปเดตสถานะหน่วยงานเรียบร้อยแล้ว', 'success');
+        await loadSuperStructure();
+      } catch (err) {
+        showToast(err.message || 'เกิดข้อผิดพลาด', 'error');
+      }
+    }
+
+    async function deleteSuperDept(id, docCnt = 0) {
+      const msgHtml = docCnt > 0
+        ? `หน่วยงานนี้มีเอกสารผูกอยู่ <strong>${docCnt} รายการ</strong><br>หากลบ เอกสารจะยังคงอยู่โดยไม่สังกัดหน่วยงานนี้ ยืนยันการลบหรือไม่?`
+        : 'ยืนยันการลบสำนัก/กองนี้ใช่หรือไม่?';
+      const confirmed = await window.vayupakConfirmDelete({
+        title: 'ยืนยันการลบสำนัก / กอง',
+        messageHtml: msgHtml,
+        confirmText: 'ยืนยันการลบ'
+      });
+      if (!confirmed) return;
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/departments/${id}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถลบสำนัก/กองได้');
+        showToast('ลบสำนัก/กองเรียบร้อยแล้ว', 'success');
+        addAuditLog('ลบสำนัก/กอง', `ID:${id}`);
+        await loadSuperStructure();
+      } catch (err) {
+        showToast(err.message || 'เกิดข้อผิดพลาด', 'error');
+      }
+    }
+
+    function onSuperCatParentChange(val) {
+      const wrap = document.getElementById('super-cat-custom-parent-wrap');
+      const input = document.getElementById('super-cat-custom-parent-name');
+      if (!wrap) return;
+      if (val === '__custom__') {
+        wrap.classList.remove('hidden');
+        if (input) input.focus();
+      } else {
+        wrap.classList.add('hidden');
+        if (input) input.value = '';
+      }
+    }
+
+    function openSuperCatModal(id = null, defaultParentId = null) {
+      const cat = id ? superCatsCache.find(c => Number(c.id) === Number(id)) : null;
+      const parentSelect = document.getElementById('super-cat-parent');
+      const WEBSITE_MAIN_ORDER = ['ประกาศ/คำสั่ง', 'แต่งตั้งคณะกรรมการ', 'ฝึกอบรม/สัมมนา', 'หนังสือเวียนทั่วไป'];
+      if (parentSelect) {
+        parentSelect.innerHTML = '<option value="">เป็นหมวดหมู่ใหญ่ (หัวข้อหลัก)</option>';
+        superCatsCache
+          .filter(c => !c.parent_id && (WEBSITE_MAIN_ORDER.includes(c.name) || Number(c.id) >= 80 || superCatsCache.some(sub => Number(sub.parent_id) === Number(c.id))) && (!cat || Number(c.id) !== Number(cat.id)))
+          .forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            opt.textContent = `หมวดหมู่ย่อยของ: ${m.name}`;
+            parentSelect.appendChild(opt);
+          });
+        const customOpt = document.createElement('option');
+        customOpt.value = '__custom__';
+        customOpt.textContent = '+ กรอกชื่อหมวดหมู่ใหญ่ใหม่เอง...';
+        parentSelect.appendChild(customOpt);
+        parentSelect.value = cat ? (cat.parent_id || '') : (defaultParentId || '');
+        onSuperCatParentChange(parentSelect.value);
+      }
+      document.getElementById('super-cat-edit-id').value = cat ? cat.id : '';
+      document.getElementById('super-cat-modal-title').textContent = cat
+        ? (cat.parent_id ? 'แก้ไขหมวดหมู่ย่อย' : 'แก้ไขหมวดหมู่ใหญ่')
+        : (defaultParentId ? 'เพิ่มหมวดหมู่ย่อยใหม่' : 'เพิ่มหมวดหมู่เอกสารใหม่');
+      document.getElementById('super-cat-name').value = cat ? (cat.name || '') : '';
+      document.getElementById('super-cat-alias').value = cat ? (cat.alias || '') : '';
+      document.getElementById('super-cat-text').value = cat ? (cat.text || '') : '';
+      document.getElementById('super-cat-show-sp').checked = cat ? (cat.show_sp !== false) : true;
+      document.getElementById('super-cat-show-vayupak').checked = cat ? (cat.show_vayupak !== false) : true;
+      document.getElementById('super-cat-publish').checked = cat ? (cat.publish !== false) : true;
+      document.getElementById('modal-super-cat').classList.remove('hidden');
+    }
+
+    function closeSuperCatModal() {
+      document.getElementById('modal-super-cat').classList.add('hidden');
+    }
+
+    async function saveSuperCat() {
+      const id = document.getElementById('super-cat-edit-id').value.trim();
+      const parentVal = document.getElementById('super-cat-parent')?.value || '';
+      const customParentName = (document.getElementById('super-cat-custom-parent-name')?.value || '').trim();
+      const name = document.getElementById('super-cat-name').value.trim();
+      const alias = document.getElementById('super-cat-alias').value.trim();
+      const text = document.getElementById('super-cat-text').value.trim();
+      const publish = document.getElementById('super-cat-publish').checked;
+      const show_sp = document.getElementById('super-cat-show-sp').checked;
+      const show_vayupak = document.getElementById('super-cat-show-vayupak').checked;
+      if (!name) return;
+
+      if (parentVal === '__custom__' && !customParentName) {
+        showToast('กรุณากรอกชื่อหมวดหมู่ใหญ่ใหม่', 'error');
+        document.getElementById('super-cat-custom-parent-name')?.focus();
+        return;
+      }
+
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        let resolvedParentId = parentVal && parentVal !== '__custom__' ? Number(parentVal) : null;
+
+        if (parentVal === '__custom__') {
+          const existingMain = superCatsCache.find(c => !c.parent_id && (c.name || '').trim() === customParentName);
+          if (existingMain) {
+            resolvedParentId = Number(existingMain.id);
+          } else {
+            const pRes = await fetch(`${window.VAYUPAK_API_BASE}/categories`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ name: customParentName, alias: customParentName, text: customParentName, publish: true, parent_id: null })
+            });
+            const pJson = await pRes.json();
+            if (!pRes.ok || !pJson.success) throw new Error(pJson.message || 'ไม่สามารถสร้างหมวดหมู่ใหญ่ใหม่ได้');
+            resolvedParentId = Number(pJson.data.id);
+          }
+        }
+
+        const url = id ? `${window.VAYUPAK_API_BASE}/categories/${id}` : `${window.VAYUPAK_API_BASE}/categories`;
+        const res = await fetch(url, {
+          method: id ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            name,
+            alias,
+            text,
+            publish,
+            show_sp,
+            show_vayupak,
+            parent_id: resolvedParentId
+          })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถบันทึกหมวดหมู่ได้');
+        closeSuperCatModal();
+        showToast(
+          json.existed
+            ? (json.message || `พบหมวดหมู่ "${json.data?.name || name}" มีอยู่ในระบบแล้ว`)
+            : (id ? 'แก้ไขหมวดหมู่เรียบร้อยแล้ว' : 'เพิ่มหมวดหมู่ใหม่เรียบร้อยแล้ว'),
+          'success'
+        );
+        if (!json.existed) {
+          addAuditLog(id ? 'แก้ไขหมวดหมู่เอกสาร' : 'เพิ่มหมวดหมู่เอกสาร', name);
+        }
+        await loadSuperStructure();
+      } catch (err) {
+        showToast(err.message || 'เกิดข้อผิดพลาด', 'error');
+      }
+    }
+
+    async function toggleSuperCatPublish(id, currentPublish) {
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/categories/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ publish: !currentPublish })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถเปลี่ยนสถานะได้');
+        showToast('อัปเดตสถานะหมวดหมู่เรียบร้อยแล้ว', 'success');
+        await loadSuperStructure();
+      } catch (err) {
+        showToast(err.message || 'เกิดข้อผิดพลาด', 'error');
+      }
+    }
+
+    async function deleteSuperCat(id, docCnt = 0, isMain = true) {
+      const msgHtml = isMain
+        ? `ยืนยันการลบหมวดหมู่ใหญ่นี้ใช่หรือไม่?<br><span class="text-slate-600">หมวดหมู่ย่อยภายใต้หัวข้อนี้จะถูกลบด้วย${docCnt > 0 ? ` และเอกสาร ${docCnt} รายการจะไม่สังกัดหมวดหมู่นี้` : ''}</span>`
+        : `ยืนยันการลบหมวดหมู่ย่อยนี้ใช่หรือไม่?${docCnt > 0 ? `<br><span class="text-slate-600">เอกสาร ${docCnt} รายการจะยังคงอยู่</span>` : ''}`;
+      const confirmed = await window.vayupakConfirmDelete({
+        title: 'ยืนยันการลบหมวดหมู่',
+        messageHtml: msgHtml,
+        confirmText: 'ยืนยันการลบ'
+      });
+      if (!confirmed) return;
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/categories/${id}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถลบหมวดหมู่ได้');
+        showToast('ลบหมวดหมู่เรียบร้อยแล้ว', 'success');
+        addAuditLog('ลบหมวดหมู่เอกสาร', `ID:${id}`);
+        await loadSuperStructure();
+      } catch (err) {
+        showToast(err.message || 'เกิดข้อผิดพลาด', 'error');
+      }
+    }
+
+    async function loadMasterDocFilters() {
+      if (superDocFiltersLoaded) return;
+      superDocFiltersLoaded = true;
+      try {
+        const [catRes, deptRes] = await Promise.all([
+          fetch(`${window.VAYUPAK_API_BASE}/categories`),
+          fetch(`${window.VAYUPAK_API_BASE}/departments`)
+        ]);
+        if (catRes.ok) {
+          const catJson = await catRes.json();
+          const catSelect = document.getElementById('doc-master-category-filter');
+          const modalCatSelect = document.getElementById('super-edit-doc-category');
+          if (catSelect && Array.isArray(catJson.data)) {
+            catSelect.innerHTML = '<option value="all">ทุกหมวดหมู่เอกสาร</option>';
+            if (modalCatSelect) modalCatSelect.innerHTML = '';
+            catJson.data.forEach(c => {
+              const opt = document.createElement('option');
+              opt.value = c.name;
+              opt.textContent = `${c.name} (${(Number(c.doc_count) || 0).toLocaleString()})`;
+              catSelect.appendChild(opt);
+              if (modalCatSelect) {
+                const mOpt = document.createElement('option');
+                mOpt.value = c.name;
+                mOpt.textContent = c.name;
+                modalCatSelect.appendChild(mOpt);
+              }
+            });
+          }
+        }
+        if (deptRes.ok) {
+          const deptJson = await deptRes.json();
+          const deptSelect = document.getElementById('doc-master-dept-filter');
+          const modalDeptSelect = document.getElementById('super-edit-doc-dept');
+          if (deptSelect && Array.isArray(deptJson.data)) {
+            deptSelect.innerHTML = '<option value="all">ทุกสำนัก/กอง</option>';
+            if (modalDeptSelect) modalDeptSelect.innerHTML = '<option value="">-- ไม่ระบุหน่วยงาน --</option>';
+            const merged = new Map();
+            deptJson.data.forEach(d => {
+              const n = (d.name || '').trim();
+              if (n) merged.set(n, (merged.get(n) || 0) + (Number(d.doc_count) || 0));
+            });
+            Array.from(merged.entries()).forEach(([name, count]) => {
+              const opt = document.createElement('option');
+              opt.value = name;
+              opt.textContent = `${name} (${count.toLocaleString()})`;
+              deptSelect.appendChild(opt);
+              if (modalDeptSelect) {
+                const mOpt = document.createElement('option');
+                mOpt.value = name;
+                mOpt.textContent = name;
+                modalDeptSelect.appendChild(mOpt);
+              }
+            });
+          }
+        }
+      } catch (e) {}
+    }
+
+    function onMasterDocsFilterChange() {
+      superDocPage = 1;
+      renderMasterDocsTable();
+    }
+
+    async function changeSuperDocsPage(delta) {
+      const next = superDocPage + delta;
+      if (next < 1 || next > superDocTotalPages) return;
+      superDocPage = next;
+      await renderMasterDocsTable();
+      const tableEl = document.getElementById('master-docs-tbody')?.closest('table');
+      if (tableEl) tableEl.scrollIntoView({ behavior: 'instant', block: 'start' });
+    }
+
+    async function renderMasterDocsTable(filtered = null) {
+      loadMasterDocFilters();
+      if (filtered !== null) {
+        populateDocsTbody(filtered, superDocTotalItems);
+        return;
+      }
+      const q = (document.getElementById('doc-master-search')?.value || '').trim();
+      const cat = document.getElementById('doc-master-category-filter')?.value || 'all';
+      const dept = document.getElementById('doc-master-dept-filter')?.value || 'all';
+      const vayupakVal = document.getElementById('doc-master-vayupak-filter')?.value || 'all';
+
+      const params = new URLSearchParams({
+        page: String(superDocPage),
+        limit: String(SUPER_DOC_LIMIT)
+      });
+      if (q) params.set('search', q);
+      if (cat && cat !== 'all') params.set('category', cat);
+      if (dept && dept !== 'all') params.set('department', dept);
+      if (vayupakVal === 'true' || vayupakVal === 'false') params.set('vayupak_only', vayupakVal);
+
+      try {
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/documents?${params}`, {
+          headers: window.vayupakAuthHeaders()
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        superAdminDocsCache = (json.data || []).map(window.vayupakMapApiDoc);
+        superDocTotalItems = json.pagination?.total_items ?? superAdminDocsCache.length;
+        superDocTotalPages = json.pagination?.total_pages || 1;
+        const vFilterEl = document.getElementById('doc-master-vayupak-filter');
+        if (vFilterEl && json.stats && typeof json.stats.vayupak_all === 'number') {
+          const optAll = vFilterEl.querySelector('option[value="all"]');
+          const optTrue = vFilterEl.querySelector('option[value="true"]');
+          const optFalse = vFilterEl.querySelector('option[value="false"]');
+          if (optAll) optAll.textContent = `ช่องทาง: ทั้งหมด (${json.stats.vayupak_all.toLocaleString()})`;
+          if (optTrue) optTrue.textContent = `เผยแพร่บน vayupak.net ด้วย (${(json.stats.vayupak_on || 0).toLocaleString()})`;
+          if (optFalse) optFalse.textContent = `เฉพาะหน้า สป.กค. เท่านั้น (${(json.stats.vayupak_off || 0).toLocaleString()})`;
+        }
+        populateDocsTbody(superAdminDocsCache, superDocTotalItems);
+      } catch (err) {
+        console.error('SuperAdmin fetch docs error:', err);
+        populateDocsTbody([], 0);
+      }
+    }
+
+    function populateDocsTbody(docs, totalInDb = null) {
       const tbody = document.getElementById('master-docs-tbody');
       tbody.innerHTML = '';
 
@@ -2310,77 +4081,165 @@
 
       docs.forEach((doc, idx) => {
         const tr = document.createElement('tr');
-        tr.className = "hover:bg-slate-50 transition";
-        const catInfo = catNames[doc.category] || { name: doc.category, color: "text-slate-700 bg-slate-50 border-slate-200" };
+        const isPublished = doc.is_published !== false;
+        const isScheduled = !!doc.is_scheduled;
+        const isLive = doc.is_live !== undefined ? !!doc.is_live : (isPublished && !isScheduled);
+        const isPinned = !!doc.is_pinned;
+        tr.className = !isPublished
+          ? "bg-slate-200/75 hover:bg-slate-200 text-slate-500 transition"
+          : (isScheduled ? "bg-indigo-50/40 hover:bg-indigo-50/70 transition text-slate-700" : "hover:bg-sky-50/40 transition text-slate-700");
+        const catInfo = catNames[doc.category] || { name: doc.category || 'ทั่วไป', color: "text-royal-700 bg-sky-50 border-sky-200" };
 
         const isLink = doc.doc_type === 'link';
-        const docNo = doc.doc_number || doc.doc_no || '-';
-        const docDate = doc.date_th || doc.date || '-';
+        const docNo = doc.doc_no_display || doc.doc_number || doc.doc_no || '-';
+        const docDate = doc.upload_date_th || doc.date_th || doc.date || '-';
         const targetId = doc.id !== undefined ? doc.id : idx;
+        const itemNumber = (superDocPage - 1) * SUPER_DOC_LIMIT + idx + 1;
 
         tr.innerHTML = `
-          <td class="py-3 px-4 text-center font-bold text-slate-400">${idx + 1}</td>
-          
-          <td class="py-3 px-4 whitespace-nowrap">
-            <div class="font-bold text-slate-800 font-mono">${docNo}</div>
-            <div class="text-[11px] text-slate-400">${docDate}</div>
-          </td>
+          <!-- # -->
+          <td class="py-3 px-3 text-center text-slate-400 font-mono text-[11px]">${itemNumber}</td>
 
-          <td class="py-3 px-4">
-            <div class="font-semibold text-slate-800 line-clamp-1 hover:text-royal-700 cursor-pointer" onclick="openSuperAdminEditDoc('${targetId}')" title="คลิกเพื่อแก้ไขข้อมูลเอกสาร">${doc.title}</div>
-            <div class="text-[11px] text-slate-400 line-clamp-1">${doc.description || '-'}</div>
-          </td>
-
-          <td class="py-3 px-4">
-            <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold border ${catInfo.color}">
-              ${catInfo.name}
-            </span>
-          </td>
-
-          <td class="py-3 px-4 text-slate-600 text-[11px]">
-            ${doc.department || 'สำนักงานปลัดกระทรวงการคลัง'}
-          </td>
-
-          <td class="py-3 px-4 text-center">
-            ${isLink ? 
-              `<span class="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md"><i class="fa-solid fa-link"></i> ลิงก์</span>` : 
-              `<span class="inline-flex items-center gap-1 text-[11px] text-rose-700 font-semibold bg-rose-50 px-2 py-0.5 rounded-md"><i class="fa-solid fa-file-pdf"></i> ไฟล์</span>`
-            }
-          </td>
-
-          <td class="py-3 px-4 text-center">
-            <span class="inline-flex items-center gap-1 text-[11px] ${doc.is_published !== false ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-slate-500 bg-slate-100 border-slate-200'} font-semibold border px-2 py-0.5 rounded-full">
-              <span class="w-1.5 h-1.5 rounded-full ${doc.is_published !== false ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
-              <span>${doc.is_published !== false ? 'เผยแพร่แล้ว' : 'ฉบับร่าง'}</span>
-            </span>
-          </td>
-
-          <td class="py-3 px-4 text-center">
-            <div class="flex items-center justify-center gap-1">
-              <!-- Edit Document Button -->
-              <button onclick="openSuperAdminEditDoc('${targetId}')" class="w-7 h-7 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 flex items-center justify-center transition" title="แก้ไขเอกสาร (Super Admin)">
-                <i class="fa-solid fa-pen-to-square text-[11px]"></i>
-              </button>
-
-              <!-- View File / Link Button -->
+          <!-- ภาษา & ชนิด -->
+          <td class="py-3 px-3 text-center">
+            <div class="inline-flex flex-col items-center gap-1">
+              <span class="text-xs font-bold text-slate-500">TH</span>
               ${isLink ? `
-                <a href="${doc.link_url || '#'}" target="_blank" class="w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition" title="เปิดลิงก์ภายนอก">
-                  <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                <span class="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-1.5 py-0.5 rounded border border-emerald-200 inline-flex items-center gap-0.5"><i class="fa-solid fa-link text-[9px]"></i> ลิงก์</span>
+              ` : `
+                <span class="text-[10px] bg-rose-50 text-rose-600 font-bold px-1.5 py-0.5 rounded border border-rose-200 inline-flex items-center gap-0.5"><i class="fa-solid fa-file-pdf text-[9px]"></i> PDF</span>
+              `}
+            </div>
+          </td>
+
+          <!-- ชื่อไฟล์ / ชื่อเอกสาร -->
+          <td class="py-3 px-4 max-w-md">
+            <div class="flex items-center gap-2 mb-1 flex-wrap">
+              <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-royal-50 text-royal-700 border border-royal-200">
+                ${docNo}
+              </span>
+              ${doc.urgency && doc.urgency !== 'ปกติ' ? `
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${doc.urgency === 'ด่วนที่สุด' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}">
+                  ${doc.urgency}
+                </span>
+              ` : ''}
+              ${doc.publish_vayupak ? `
+                <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200" title="เอกสารนี้เผยแพร่บนหน้าหนังสือเวียน (vayupak.net) ด้วย">
+                  <i class="fa-solid fa-globe text-[9px]"></i>
+                  <span>vayupak.net</span>
+                </span>
+              ` : ''}
+              ${isScheduled ? `
+                <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300" title="เอกสารนี้ยังไม่ขึ้นหน้าเว็บ เห็นเฉพาะผู้อัปโหลดจนกว่าจะถึงเวลา">
+                  <i class="fa-regular fa-clock text-[9px]"></i>
+                  <span>ตั้งเวลาขึ้นเว็บ: ${doc.publish_start_th} (เห็นเฉพาะผู้อัปโหลด)</span>
+                </span>
+              ` : ''}
+              ${!isPublished ? `
+                <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 border border-slate-300">
+                  <i class="fa-solid fa-eye-slash text-[9px]"></i>
+                  <span>ยังไม่โชว์ในเว็บ (ฉบับร่าง • เห็นเฉพาะผู้อัปโหลด)</span>
+                </span>
+              ` : ''}
+            </div>
+
+            <a href="#" onclick="openSuperAdminEditDoc('${targetId}'); return false;" class="text-xs sm:text-sm font-semibold ${isPublished ? 'text-slate-900 hover:text-royal-700' : 'text-slate-600'} transition font-doc line-clamp-2 leading-snug" title="${doc.title}">
+              ${doc.title}
+            </a>
+
+            ${doc.period ? `
+              <div class="mt-1.5">
+                <span class="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 font-medium">
+                  <i class="fa-regular fa-calendar-days text-amber-600 text-[11px]"></i>
+                  <span>กำหนดการ/ระยะเวลากิจกรรม: <strong>${doc.period}</strong></span>
+                </span>
+              </div>
+            ` : ''}
+
+            <div class="text-[11px] text-slate-400 mt-1.5 flex items-center gap-3 flex-wrap">
+              ${isLink ? `
+                <a href="${doc.link_url || '#'}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline font-mono truncate max-w-xs flex items-center gap-1">
+                  <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-emerald-500"></i>
+                  <span>${doc.link_url || 'https://...'}</span>
                 </a>
               ` : `
-                <button type="button" onclick="previewSuperAdminDocById('${targetId}')" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-royal-50 hover:text-royal-600 text-slate-600 flex items-center justify-center transition cursor-pointer" title="เปิดดูเอกสารตัวอย่าง">
-                  <i class="fa-solid fa-eye text-[11px]"></i>
+                <span class="text-slate-500 font-mono"><i class="fa-solid fa-paperclip text-[10px] mr-1 text-slate-400"></i>${doc.file_name || 'เอกสาร.pdf'} (${doc.file_size || 'PDF'})</span>
+              `}
+              <span class="text-slate-400">• ID: ${doc.id}</span>
+            </div>
+          </td>
+
+          <!-- ชื่อหมวดหมู่ & ขอบเขตการแสดงผล -->
+          <td class="py-3 px-3 whitespace-nowrap">
+            <span class="inline-block text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${catInfo.color}">
+              ${catInfo.name}
+            </span>
+            <div class="mt-1">
+              <span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-sky-50 text-royal-700 border border-sky-200 font-medium">
+                <i class="fa-solid fa-layer-group text-royal-600 text-[9px]"></i>
+                <span>หน้าทั้งหมด + หมวด</span>
+              </span>
+            </div>
+          </td>
+
+          <!-- ปักหมุด Toggle -->
+          <td class="py-3 px-3 text-center">
+            <label class="inline-flex items-center cursor-pointer" title="สลับสถานะปักหมุด">
+              <input type="checkbox" onchange="toggleDocPin('${targetId}')" ${isPinned ? 'checked' : ''} class="sr-only peer">
+              <div class="w-9 h-5 bg-slate-300 peer-checked:bg-emerald-500 rounded-full transition relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-4 shadow-2xs"></div>
+            </label>
+          </td>
+
+          <!-- สถานะ Toggle -->
+          <td class="py-3 px-3 text-center">
+            <label class="inline-flex items-center cursor-pointer" title="เปิด/ปิด การแสดงผลบนเว็บไซต์">
+              <input type="checkbox" onchange="toggleSuperDocPublish('${targetId}', this.checked)" ${isLive ? 'checked' : ''} class="sr-only peer">
+              <div class="w-9 h-5 bg-slate-300 peer-checked:bg-emerald-500 rounded-full transition relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-4 shadow-2xs"></div>
+            </label>
+          </td>
+
+          <!-- vayupak.net Toggle -->
+          <td class="py-3 px-3 text-center">
+            <label class="inline-flex items-center cursor-pointer" title="เปิด/ปิด การเผยแพร่บนหน้าหนังสือเวียน (vayupak.net)">
+              <input type="checkbox" onchange="toggleSuperDocVayupak('${targetId}', this.checked)" ${doc.publish_vayupak ? 'checked' : ''} class="sr-only peer">
+              <div class="w-9 h-5 bg-slate-300 peer-checked:bg-emerald-500 rounded-full transition relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-4 shadow-2xs"></div>
+            </label>
+          </td>
+
+          <!-- วันที่สร้าง -->
+          <td class="py-3 px-3 text-[11px] text-slate-600 whitespace-nowrap">
+            ${docDate}
+          </td>
+
+          <!-- สร้างโดย -->
+          <td class="py-3 px-3 text-[11px] text-slate-600 whitespace-nowrap">
+            <span class="font-medium text-slate-700">${doc.created_by || '-'}</span>
+          </td>
+
+          <!-- วันที่แก้ไข -->
+          <td class="py-3 px-3 text-[11px] text-slate-500 whitespace-nowrap">
+            ${doc.updated_at || '-'}
+          </td>
+
+          <!-- จัดการ -->
+          <td class="py-3 px-3 text-center">
+            <div class="flex items-center justify-center gap-1.5">
+              <button onclick="openSuperAdminEditDoc('${targetId}')" class="w-7 h-7 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 flex items-center justify-center transition" title="แก้ไขเอกสาร (Super Admin)">
+                <i class="fa-solid fa-pen-to-square text-xs"></i>
+              </button>
+
+              ${isLink ? `
+                <a href="${doc.link_url || '#'}" target="_blank" rel="noopener noreferrer" class="w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition" title="เปิดลิงก์ภายนอก">
+                  <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                </a>
+              ` : `
+                <button type="button" onclick="previewSuperAdminDocById('${targetId}')" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition cursor-pointer" title="ดูเอกสาร">
+                  <i class="fa-solid fa-file-pdf text-xs text-rose-600"></i>
                 </button>
               `}
 
-              <!-- Pin Button -->
-              <button onclick="toggleDocPin('${targetId}')" class="w-7 h-7 rounded-lg ${doc.is_pinned ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600'} hover:bg-amber-50 hover:text-amber-600 flex items-center justify-center transition" title="ปักหมุดเอกสารเด่น">
-                <i class="fa-solid fa-thumbtack text-[10px]"></i>
-              </button>
-
-              <!-- Delete Button -->
               <button onclick="confirmDeleteMasterDoc('${targetId}')" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition" title="ลบเอกสาร">
-                <i class="fa-solid fa-trash-can text-[10px]"></i>
+                <i class="fa-regular fa-trash-can text-xs"></i>
               </button>
             </div>
           </td>
@@ -2388,8 +4247,22 @@
         tbody.appendChild(tr);
       });
 
-      document.getElementById('badge-docs-count').textContent = docs.length;
-      document.getElementById('stat-total-docs').textContent = docs.length;
+      const displayTotal = totalInDb !== null ? totalInDb : docs.length;
+      document.getElementById('badge-docs-count').textContent = displayTotal.toLocaleString();
+      document.getElementById('stat-total-docs').textContent = displayTotal.toLocaleString();
+
+      const pageInfo = document.getElementById('master-docs-page-info');
+      const pageNum = document.getElementById('master-docs-page-num');
+      const prevBtn = document.getElementById('master-prev-btn');
+      const nextBtn = document.getElementById('master-next-btn');
+      if (pageInfo) {
+        const start = displayTotal === 0 ? 0 : (superDocPage - 1) * SUPER_DOC_LIMIT + 1;
+        const end = Math.min(superDocPage * SUPER_DOC_LIMIT, displayTotal);
+        pageInfo.textContent = `แสดง ${start.toLocaleString()}–${end.toLocaleString()} จากทั้งหมด ${displayTotal.toLocaleString()} รายการ`;
+      }
+      if (pageNum) pageNum.textContent = `${superDocPage} / ${superDocTotalPages}`;
+      if (prevBtn) prevBtn.disabled = superDocPage <= 1;
+      if (nextBtn) nextBtn.disabled = superDocPage >= superDocTotalPages;
     }
 
     // --- SUPER ADMIN DOCUMENT EDIT LOGIC & FILE MANAGEMENT ---
@@ -2397,21 +4270,674 @@
     let selectedSuperNewFile = null;
     let selectedSuperNewFileDataUrl = null;
 
-    function openCreateDocView() {
-      window.location.href = 'admin.php?action=create';
+    const THAI_MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+    let currentPeriodMode = 'range';
+    let selectedFullFile = null;
+    let selectedFullFileDataUrl = null;
+
+    function formatThaiDateFromYMD(ymdStr) {
+      if (!ymdStr) return '';
+      const parts = ymdStr.split('-');
+      if (parts.length !== 3) return '';
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10) - 1;
+      const d = parseInt(parts[2], 10);
+      if (isNaN(y) || isNaN(m) || isNaN(d) || m < 0 || m > 11) return '';
+      const thaiYear = y > 2400 ? y : y + 543;
+      return `${d} ${THAI_MONTHS_SHORT[m]} ${thaiYear}`;
+    }
+
+    function parseThaiDateToYMD(thaiStr) {
+      if (!thaiStr) return '';
+      const match = thaiStr.match(/(\d{1,2})\s+([^\s\d]+)\s+(\d{4})/);
+      if (!match) return '';
+      const d = String(parseInt(match[1], 10)).padStart(2, '0');
+      const mIdx = THAI_MONTHS_SHORT.indexOf(match[2].trim());
+      if (mIdx === -1) return '';
+      let y = parseInt(match[3], 10);
+      if (y > 2400) y -= 543;
+      const mm = String(mIdx + 1).padStart(2, '0');
+      return `${y}-${mm}-${d}`;
+    }
+
+    function parseLetterDateFromDocNo(docNoStr) {
+      if (!docNoStr) return '';
+      const m = String(docNoStr).match(/ลว\.?\s*(\d{1,2})\s+([^\s\d]+)\s+(\d{2,4})/);
+      if (!m) return '';
+      const d = String(parseInt(m[1], 10)).padStart(2, '0');
+      const mIdx = THAI_MONTHS_SHORT.indexOf(m[2].trim());
+      if (mIdx === -1) return '';
+      let y = parseInt(m[3], 10);
+      if (y < 100) y = 2500 + y;
+      if (y > 2400) y -= 543;
+      return `${y}-${String(mIdx + 1).padStart(2, '0')}-${d}`;
+    }
+
+    function updateDocNoDatePreview() {
+      const previewEl = document.getElementById('doc-date-th-preview');
+      if (!previewEl) return;
+      const docNo = (document.getElementById('form-full-doc-no')?.value || '').trim();
+      const ymdVal = (document.getElementById('form-full-date-picker')?.value || '').trim();
+      const thFull = ymdVal ? formatThaiDateFromYMD(ymdVal) : (document.getElementById('form-full-date')?.value || '').trim();
+      const thShort = thFull ? thFull.replace(/\b25(\d{2})\b/, '$1') : '';
+      if (docNo && thShort && !/ลว\.?/.test(docNo)) {
+        previewEl.textContent = `${docNo} ลว. ${thShort}`;
+      } else if (docNo) {
+        previewEl.textContent = docNo;
+      } else if (thShort) {
+        previewEl.textContent = `ลว. ${thShort}`;
+      } else {
+        previewEl.textContent = 'ที่ พน 0604/ว 2246 ลว. 26 พ.ย. 69';
+      }
+    }
+
+    function onDocDatePicked(ymdVal) {
+      const hiddenEl = document.getElementById('form-full-date');
+      if (!ymdVal) {
+        if (hiddenEl) hiddenEl.value = '';
+        updateDocNoDatePreview();
+        return;
+      }
+      const thStr = formatThaiDateFromYMD(ymdVal);
+      if (thStr && hiddenEl) {
+        hiddenEl.value = thStr;
+      }
+      updateDocNoDatePreview();
+    }
+
+    function setPeriodHasTime(hasTime) {
+      const wrapper = document.getElementById('period-inputs-wrapper');
+      const btnNone = document.getElementById('btn-period-none');
+      const btnEnable = document.getElementById('btn-period-enable');
+      if (!wrapper) return;
+
+      if (hasTime) {
+        wrapper.classList.remove('hidden');
+        if (btnEnable) btnEnable.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition border border-amber-400 bg-amber-500 text-white shadow-2xs flex items-center gap-1.5';
+        if (btnNone) btnNone.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold transition border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs flex items-center gap-1.5';
+        if (!document.getElementById('form-period-start')?.value && !document.getElementById('form-period-single')?.value) {
+          setPeriodMode(currentPeriodMode || 'range');
+        }
+      } else {
+        wrapper.classList.add('hidden');
+        if (btnNone) btnNone.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition border border-slate-700 bg-slate-800 text-white shadow-2xs flex items-center gap-1.5';
+        if (btnEnable) btnEnable.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold transition border border-amber-300 bg-white hover:bg-amber-50 text-amber-900 shadow-2xs flex items-center gap-1.5';
+        clearPeriodSelection();
+      }
+    }
+
+    function setPeriodMode(mode) {
+      currentPeriodMode = mode;
+      const btnRange = document.getElementById('period-mode-btn-range');
+      const btnSingle = document.getElementById('period-mode-btn-single');
+      const rangeBox = document.getElementById('period-range-container');
+      const singleBox = document.getElementById('period-single-container');
+
+      if (mode === 'range') {
+        if (btnRange) btnRange.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold transition border border-amber-300 bg-amber-500 text-white shadow-2xs flex items-center gap-1.5';
+        if (btnSingle) btnSingle.className = 'px-3 py-1.5 rounded-xl text-xs font-medium transition border border-amber-200 bg-white text-slate-700 hover:bg-amber-50 flex items-center gap-1.5';
+        if (rangeBox) rangeBox.classList.remove('hidden');
+        if (singleBox) singleBox.classList.add('hidden');
+      } else {
+        if (btnSingle) btnSingle.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold transition border border-amber-300 bg-amber-500 text-white shadow-2xs flex items-center gap-1.5';
+        if (btnRange) btnRange.className = 'px-3 py-1.5 rounded-xl text-xs font-medium transition border border-amber-200 bg-white text-slate-700 hover:bg-amber-50 flex items-center gap-1.5';
+        if (rangeBox) rangeBox.classList.add('hidden');
+        if (singleBox) singleBox.classList.remove('hidden');
+      }
+      updatePeriodFromPickers();
+    }
+
+    function updatePeriodFromPickers() {
+      const fullInput = document.getElementById('form-full-period');
+      const previewText = document.getElementById('period-display-text');
+      const previewBadge = document.getElementById('period-badge-preview');
+      let periodStr = '';
+
+      if (currentPeriodMode === 'range') {
+        const startVal = document.getElementById('form-period-start')?.value || '';
+        const endVal = document.getElementById('form-period-end')?.value || '';
+        const startTh = formatThaiDateFromYMD(startVal);
+        const endTh = formatThaiDateFromYMD(endVal);
+        if (startTh && endTh) {
+          periodStr = startVal === endVal ? startTh : `${startTh} - ${endTh}`;
+        } else if (startTh) {
+          periodStr = `ตั้งแต่ ${startTh}`;
+        } else if (endTh) {
+          periodStr = `สิ้นสุด ${endTh}`;
+        }
+      } else {
+        const singleVal = document.getElementById('form-period-single')?.value || '';
+        const singleTh = formatThaiDateFromYMD(singleVal);
+        if (singleTh) periodStr = singleTh;
+      }
+
+      if (fullInput) fullInput.value = periodStr;
+      if (previewText && previewBadge) {
+        if (periodStr) {
+          previewText.textContent = periodStr;
+          previewBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold shadow-2xs';
+        } else {
+          previewText.textContent = 'ไม่ได้ระบุระยะเวลา';
+          previewBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-xs font-medium';
+        }
+      }
+    }
+
+    function clearPeriodSelection() {
+      const startEl = document.getElementById('form-period-start');
+      const endEl = document.getElementById('form-period-end');
+      const singleEl = document.getElementById('form-period-single');
+      const fullInput = document.getElementById('form-full-period');
+      const previewText = document.getElementById('period-display-text');
+      const previewBadge = document.getElementById('period-badge-preview');
+
+      if (startEl) startEl.value = '';
+      if (endEl) endEl.value = '';
+      if (singleEl) singleEl.value = '';
+      if (fullInput) fullInput.value = '';
+      if (previewText) previewText.textContent = 'ไม่ได้ระบุระยะเวลา';
+      if (previewBadge) previewBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-xs font-medium';
+    }
+
+    function onPeriodManualChange(val) {
+      const previewText = document.getElementById('period-display-text');
+      const previewBadge = document.getElementById('period-badge-preview');
+      const trimmed = val.trim();
+      if (previewText && previewBadge) {
+        if (trimmed) {
+          previewText.textContent = trimmed;
+          previewBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold shadow-2xs';
+        } else {
+          previewText.textContent = 'ไม่ได้ระบุระยะเวลา';
+          previewBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-xs font-medium';
+        }
+      }
+    }
+
+    function handleScopeChange(scope) {
+      const cardBoth = document.getElementById('scope-card-both');
+      const cardCatOnly = document.getElementById('scope-card-category-only');
+      const radioBoth = document.getElementById('scope-radio-both');
+      const radioCatOnly = document.getElementById('scope-radio-category-only');
+
+      if (scope === 'category_only') {
+        if (radioCatOnly) radioCatOnly.checked = true;
+        if (cardCatOnly) {
+          cardCatOnly.classList.add('border-royal-600', 'bg-sky-50/40');
+          cardCatOnly.classList.remove('border-slate-200');
+        }
+        if (cardBoth) {
+          cardBoth.classList.remove('border-royal-600', 'bg-sky-50/40');
+          cardBoth.classList.add('border-slate-200');
+        }
+      } else {
+        if (radioBoth) radioBoth.checked = true;
+        if (cardBoth) {
+          cardBoth.classList.add('border-royal-600', 'bg-sky-50/40');
+          cardBoth.classList.remove('border-slate-200');
+        }
+        if (cardCatOnly) {
+          cardCatOnly.classList.remove('border-royal-600', 'bg-sky-50/40');
+          cardCatOnly.classList.add('border-slate-200');
+        }
+      }
+    }
+
+    function handleDocTypeChange(type) {
+      const linkRow = document.getElementById('row-link-url');
+      const fileRow = document.getElementById('row-file-upload');
+      const selectDocType = document.getElementById('form-full-doc-type');
+
+      if (selectDocType && selectDocType.value !== type) {
+        selectDocType.value = type;
+      }
+
+      if (type === 'link') {
+        if (linkRow) linkRow.classList.remove('hidden');
+        if (fileRow) fileRow.classList.add('hidden');
+      } else if (type === 'both') {
+        if (linkRow) linkRow.classList.remove('hidden');
+        if (fileRow) fileRow.classList.remove('hidden');
+      } else {
+        if (linkRow) linkRow.classList.add('hidden');
+        if (fileRow) fileRow.classList.remove('hidden');
+      }
+    }
+
+    async function openCreateDocView(id = null) {
+      await loadMasterDocFilters();
+      ['section-users', 'section-docs', 'section-departments', 'section-audit', 'section-recovery', 'section-account'].forEach(secId => {
+        const el = document.getElementById(secId);
+        if (el) el.classList.add('hidden');
+      });
+
+      const createView = document.getElementById('view-create-document');
+      if (createView) createView.classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      selectedFullFile = null;
+      selectedFullFileDataUrl = null;
+      const fileInput = document.getElementById('form-full-file-input');
+      if (fileInput) fileInput.value = '';
+      document.getElementById('full-drop-idle')?.classList.remove('hidden');
+      document.getElementById('full-drop-selected')?.classList.add('hidden');
+
+      if (id) {
+        const doc = superAdminDocsCache.find(d => String(d.id) === String(id));
+        if (!doc) return;
+
+        document.getElementById('form-edit-id').value = doc.id;
+        document.getElementById('breadcrumb-current-action').textContent = 'การแก้ไขเอกสารดาวน์โหลด';
+        document.getElementById('create-view-title').textContent = 'การแก้ไขเอกสารดาวน์โหลด';
+        document.getElementById('create-view-subtitle').textContent = 'การจัดการแก้ไขข้อมูลเอกสารดาวน์โหลด';
+
+        const resolvedCat = typeof window.vayupakResolveMainAndSubCategory === 'function'
+          ? window.vayupakResolveMainAndSubCategory(doc.category, doc.sub_category, SUB_CATEGORIES_MAP)
+          : { mainCategory: doc.category || '', subCategory: doc.sub_category || '' };
+        document.getElementById('form-full-category').value = resolvedCat.mainCategory || '';
+        document.getElementById('form-full-doc-no').value = doc.doc_no || '';
+        document.getElementById('form-full-title').value = doc.title || '';
+        document.getElementById('form-full-desc').value = doc.description || '';
+        document.getElementById('form-full-note').value = doc.note || '';
+        document.getElementById('form-full-lang').value = doc.language || 'แสดงทั้งหมด';
+
+        const rawDocNo = doc.doc_no || '';
+        const parsedFromNo = parseLetterDateFromDocNo(rawDocNo);
+        const parsedDateYMD = parsedFromNo || doc.date || parseThaiDateToYMD(doc.date_th || '');
+        const cleanDocNoOnly = rawDocNo.replace(/\s*ลว\.?\s*\d{1,2}\s+[^\s\d]+\s+\d{2,4}\s*$/, '').trim();
+        const docDateTh = parsedDateYMD ? formatThaiDateFromYMD(parsedDateYMD) : (doc.date_th || '');
+        document.getElementById('form-full-doc-no').value = cleanDocNoOnly;
+        document.getElementById('form-full-date').value = docDateTh;
+        document.getElementById('form-full-date-picker').value = parsedDateYMD || '';
+        updateDocNoDatePreview();
+
+        document.getElementById('form-full-department').value = doc.department || 'สำนักงานปลัดกระทรวงการคลัง';
+        document.getElementById('form-full-urgency').value = doc.urgency || 'ปกติ';
+        document.getElementById('form-full-link-url').value = doc.link_url || '';
+
+        const periodVal = doc.period || '';
+        document.getElementById('form-full-period').value = periodVal;
+        if (periodVal) {
+          setPeriodHasTime(true);
+          if (doc.period_start || doc.period_end) {
+            document.getElementById('form-period-start').value = doc.period_start || '';
+            document.getElementById('form-period-end').value = doc.period_end || '';
+            setPeriodMode(doc.period_mode || 'range');
+          } else if (periodVal.includes(' - ')) {
+            const parts = periodVal.split(' - ');
+            document.getElementById('form-period-start').value = parseThaiDateToYMD(parts[0]);
+            document.getElementById('form-period-end').value = parseThaiDateToYMD(parts[1]);
+            setPeriodMode('range');
+          } else {
+            const sYMD = parseThaiDateToYMD(periodVal.replace(/^(ตั้งแต่|สิ้นสุด)\s*/, ''));
+            if (sYMD) {
+              document.getElementById('form-period-single').value = sYMD;
+              setPeriodMode('single');
+            } else {
+              setPeriodMode('range');
+            }
+          }
+          document.getElementById('period-display-text').textContent = periodVal;
+          document.getElementById('period-badge-preview').className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold shadow-2xs';
+        } else {
+          setPeriodHasTime(false);
+          setPeriodMode('range');
+        }
+
+        handleDocTypeChange(doc.doc_type || 'file');
+        handleScopeChange(doc.display_scope || 'both');
+        document.getElementById('form-full-is-pinned').checked = !!doc.is_pinned;
+        const vayupakCheckEdit = document.getElementById('form-full-publish-vayupak');
+        if (vayupakCheckEdit) {
+          vayupakCheckEdit.checked = doc.publish_vayupak === true;
+          if (typeof window.vayupakSyncVayupakCard === 'function') window.vayupakSyncVayupakCard();
+        }
+        if (typeof window.vayupakLoadPublishSchedule === 'function') {
+          window.vayupakLoadPublishSchedule(doc.publish_start_local || '', 'form-full', doc.is_live);
+        } else {
+          document.getElementById('form-full-is-published').checked = doc.is_live !== false;
+        }
+
+        if (doc.file_name) {
+          document.getElementById('full-drop-idle').classList.add('hidden');
+          document.getElementById('full-drop-selected').classList.remove('hidden');
+          document.getElementById('full-file-name').textContent = doc.file_name;
+          document.getElementById('full-file-size').textContent = doc.file_size || '1.8 MB';
+        }
+        handleCategorySelection(resolvedCat.mainCategory || '', resolvedCat.subCategory || '');
+      } else {
+        document.getElementById('form-edit-id').value = '';
+        document.getElementById('breadcrumb-current-action').textContent = 'การสร้างเอกสารดาวน์โหลด';
+        document.getElementById('create-view-title').textContent = 'การสร้างเอกสารดาวน์โหลด';
+        document.getElementById('create-view-subtitle').textContent = 'การจัดการการสร้างเอกสารดาวน์โหลด';
+
+        document.getElementById('create-doc-form').reset();
+        document.getElementById('form-full-link-url').value = '';
+        setPeriodHasTime(false);
+        setPeriodMode('range');
+        handleDocTypeChange('file');
+        handleScopeChange('both');
+
+        document.getElementById('form-full-is-pinned').checked = false;
+        const vayupakCheckNew = document.getElementById('form-full-publish-vayupak');
+        if (vayupakCheckNew) {
+          vayupakCheckNew.checked = false;
+          if (typeof window.vayupakSyncVayupakCard === 'function') window.vayupakSyncVayupakCard();
+        }
+        if (typeof window.vayupakLoadPublishSchedule === 'function') {
+          window.vayupakLoadPublishSchedule('', 'form-full', true);
+        } else {
+          document.getElementById('form-full-is-published').checked = true;
+        }
+
+        document.getElementById('form-full-date-picker').value = '';
+        document.getElementById('form-full-date').value = '';
+        const previewEl = document.getElementById('doc-date-th-preview');
+        if (previewEl) previewEl.textContent = 'ระบุวันที่ลงในหนังสือ (ลว.) ไม่ใช่วันที่อัปโหลดลงระบบ';
+        handleCategorySelection('');
+      }
+    }
+
+    function closeCreateDocView() {
+      const createView = document.getElementById('view-create-document');
+      if (createView) createView.classList.add('hidden');
+      switchSuperTab(lastSuperTab || 'docs');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    const SUB_CATEGORIES_MAP = {
+      'ประกาศ/คำสั่ง': ['มติคณะรัฐมนตรี', 'ระเบียบ : กระทรวงการคลัง', 'คำสั่ง/ประกาศ/หนังสือเวียน', 'คำสั่งมอบหมายและมอบอำนาจ', 'ระเบียบ : สำนักนายกรัฐมนตรี', 'ระเบียบและข้อบังคับต่างๆ', 'ระเบียบ', 'กฎกระทรวงแบ่งส่วนราชการ พ.ศ.2551', 'ระเบียบ  : หน่วยงานอื่น', 'PDPA', 'กฎหมายไอซีที', 'รัฐธรรมนูญ พ.ศ.๒๕๕๐'],
+      'แต่งตั้งคณะกรรมการ': ['แต่งตั้ง/โยกย้าย', 'เลื่อนตำแหน่ง/เงินเดือน', 'ค.ต.ป. ประจำกระทรวงการคลัง', 'ส่วนตรวจสอบภายในระดับกระทรวง', 'การบรรจุ แต่งตั้ง', 'แต่งตั้งคณะกรรมการ'],
+      'ฝึกอบรม/สัมมนา': ['หลักสูตรฝึกอบรมทั่วไป', 'ฝึกอบรม/สัมมนา', 'ฝึกอบรมด้าน ICT', 'ปาฐกถาผู้บริหารระดับสูง'],
+      'หนังสือเวียนทั่วไป': ['ทั่วไป', 'แถลงข่าว', 'ข่าวการประชุมคณะรัฐมนตรี', 'แบบฟอร์มสหกรณ์ออมทรัพย์กระทรวงการคลัง', 'แบบรายงานผลการประเมินตนเอง', 'หนังสือเวียน', 'แบบฟอร์ม', 'ข่าวเศรษฐกิจประจำวัน', 'สมุดโทรศัพท์']
+    };
+    window.SUB_CATEGORIES_MAP = SUB_CATEGORIES_MAP;
+
+    function handleCategorySelection(category, selectedSubCat = '') {
+      const catBothSpan = document.getElementById('scope-target-cat-both');
+      const catOnlySpan = document.getElementById('scope-target-cat-only');
+      const catDisplay = category ? `"${category}"` : 'หมวดหมู่ที่เลือก';
+      if (catBothSpan) catBothSpan.textContent = catDisplay;
+      if (catOnlySpan) catOnlySpan.textContent = catDisplay;
+
+      const subRow = document.getElementById('row-sub-category');
+      const subSelect = document.getElementById('form-full-sub-category');
+      if (subRow && subSelect) {
+        subSelect.innerHTML = '<option value="">เลือกหมวดหมู่ย่อย</option>';
+        if (category && SUB_CATEGORIES_MAP[category]) {
+          subRow.classList.remove('hidden');
+          SUB_CATEGORIES_MAP[category].forEach(sub => {
+            const opt = document.createElement('option');
+            opt.value = sub;
+            opt.textContent = sub;
+            subSelect.appendChild(opt);
+          });
+          if (selectedSubCat && !SUB_CATEGORIES_MAP[category].includes(selectedSubCat)) {
+            const extraOpt = document.createElement('option');
+            extraOpt.value = selectedSubCat;
+            extraOpt.textContent = selectedSubCat;
+            subSelect.appendChild(extraOpt);
+          }
+          subSelect.value = selectedSubCat || '';
+        } else {
+          subRow.classList.add('hidden');
+          subSelect.value = '';
+        }
+      }
+
+      const row = document.getElementById('row-dynamic-number');
+      const label = document.getElementById('dynamic-number-label');
+      const input = document.getElementById('form-full-doc-no');
+      const hint = document.getElementById('dynamic-number-hint');
+      if (!row || !label || !input || !hint) return;
+
+      if (!category) {
+        row.classList.remove('hidden');
+        label.innerHTML = `<span>เลขที่หนังสือ / ลว.</span>`;
+        input.placeholder = 'เช่น ที่ พน 0604/ว 2246';
+        hint.textContent = 'ตัวอย่าง ที่ พน 0604/ว 2246';
+        updateDocNoDatePreview();
+        if (typeof window.vayupakUpdateCategoryDestinationHint === 'function') window.vayupakUpdateCategoryDestinationHint();
+        return;
+      }
+
+      row.classList.remove('hidden');
+      if (category === 'ประกาศ/คำสั่ง') {
+        label.innerHTML = `<span>เลขที่ประกาศ/คำสั่ง</span>`;
+        input.placeholder = 'ระบุเลขที่ประกาศหรือคำสั่ง';
+        hint.textContent = 'ตัวอย่าง คำสั่ง สป.กค. ที่ 15/2569';
+      } else if (category === 'แต่งตั้งคณะกรรมการ') {
+        label.innerHTML = `<span>เลขที่คำสั่งแต่งตั้ง</span>`;
+        input.placeholder = 'ระบุเลขที่คำสั่งแต่งตั้ง';
+        hint.textContent = 'ตัวอย่าง กค 0201.2/ว 1092';
+      } else if (category === 'ฝึกอบรม/สัมมนา') {
+        label.innerHTML = `<span>เลขที่หนังสือ / รุ่นที่</span>`;
+        input.placeholder = 'ระบุเลขที่หนังสือหรือรุ่นที่จัดอบรม';
+        hint.textContent = 'ตัวอย่าง กค 0201.3/ว 540 รุ่นที่ 1';
+      } else {
+        label.innerHTML = `<span>เลขที่หนังสือเวียน</span>`;
+        input.placeholder = 'ระบุเลขที่หนังสือเวียน';
+        hint.textContent = 'ตัวอย่าง กค 0306/ว 1420';
+      }
+      if (typeof window.vayupakUpdateCategoryDestinationHint === 'function') window.vayupakUpdateCategoryDestinationHint();
+    }
+
+    function handleFullFileSelect(e) {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        selectedFullFile = file;
+        document.getElementById('full-drop-idle').classList.add('hidden');
+        document.getElementById('full-drop-selected').classList.remove('hidden');
+        document.getElementById('full-file-name').textContent = file.name;
+        document.getElementById('full-file-size').textContent = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          selectedFullFileDataUrl = evt.target.result;
+        };
+        reader.readAsDataURL(file);
+
+        const titleInput = document.getElementById('form-full-title');
+        if (titleInput && !titleInput.value.trim()) {
+          titleInput.value = file.name.replace(/\.[^/.]+$/, "");
+          showToast('นำชื่อไฟล์มาใช้เป็นชื่อเอกสารอัตโนมัติแล้ว', 'info');
+        }
+        autoSummarizeFromSelectedFile(false);
+      }
+    }
+
+    async function autoSummarizeFromSelectedFile(force = false) {
+      return window.vayupakApplyAutoSummaryToForm(selectedFullFile, force);
+    }
+
+    function removeFullSelectedFile(e) {
+      e.stopPropagation();
+      selectedFullFile = null;
+      selectedFullFileDataUrl = null;
+      document.getElementById('form-full-file-input').value = '';
+      document.getElementById('full-drop-idle').classList.remove('hidden');
+      document.getElementById('full-drop-selected').classList.add('hidden');
+    }
+
+    async function submitCreateDocForm() {
+      const category = document.getElementById('form-full-category').value;
+      const subCategory = document.getElementById('form-full-sub-category')?.value || '';
+      if (!category) {
+        alert('กรุณาเลือกหมวดหมู่ของเอกสาร');
+        document.getElementById('form-full-category').focus();
+        return;
+      }
+
+      const docNo = document.getElementById('form-full-doc-no').value.trim();
+      let title = document.getElementById('form-full-title').value.trim();
+      if (!title && selectedFullFile) {
+        title = selectedFullFile.name.replace(/\.[^/.]+$/, "");
+      }
+      if (!title) {
+        alert('กรุณาระบุชื่อเอกสาร');
+        document.getElementById('form-full-title').focus();
+        return;
+      }
+
+      const editId = document.getElementById('form-edit-id').value.trim();
+      const docTypeSelect = document.getElementById('form-full-doc-type');
+      const docType = docTypeSelect ? docTypeSelect.value : 'file';
+      const displayScope = document.querySelector('input[name="display_scope"]:checked')?.value || 'both';
+      const linkUrl = document.getElementById('form-full-link-url').value.trim();
+      const period = document.getElementById('form-full-period').value.trim();
+      const periodStart = document.getElementById('form-period-start')?.value || '';
+      const periodEnd = document.getElementById('form-period-end')?.value || '';
+      const periodMode = currentPeriodMode;
+
+      const existingDoc = editId ? superAdminDocsCache.find(d => String(d.id) === String(editId)) : null;
+      const hasExistingFile = Boolean(
+        existingDoc &&
+        (existingDoc.file_path || (existingDoc.doc_type !== 'link' && existingDoc.file_name)) &&
+        !document.getElementById('full-drop-selected')?.classList.contains('hidden')
+      );
+
+      if ((docType === 'file' || docType === 'both') && !selectedFullFile && !hasExistingFile) {
+        const dropZone = document.getElementById('form-full-drop-zone');
+        if (dropZone) {
+          dropZone.classList.add('border-rose-500', 'ring-2', 'ring-rose-200', 'bg-rose-50/40');
+          dropZone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setTimeout(() => dropZone.classList.remove('border-rose-500', 'ring-2', 'ring-rose-200', 'bg-rose-50/40'), 3000);
+        }
+        showToast('กรุณาอัปโหลดไฟล์เอกสารก่อนบันทึกข้อมูล', 'error');
+        return;
+      }
+
+      if ((docType === 'link' || docType === 'both') && !linkUrl) {
+        const linkEl = document.getElementById('form-full-link-url');
+        showToast('กรุณาระบุลิงก์เอกสาร (URL) ก่อนบันทึกข้อมูล', 'error');
+        if (linkEl) {
+          linkEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          linkEl.focus();
+        }
+        return;
+      }
+
+      if ((docType === 'link' || docType === 'both') && !/^https?:\/\/.+/i.test(linkUrl)) {
+        const linkEl = document.getElementById('form-full-link-url');
+        showToast('รูปแบบลิงก์ไม่ถูกต้อง กรุณาขึ้นต้นด้วย http:// หรือ https://', 'error');
+        if (linkEl) {
+          linkEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          linkEl.focus();
+        }
+        return;
+      }
+
+      const desc = document.getElementById('form-full-desc').value.trim();
+      const note = document.getElementById('form-full-note').value.trim();
+      const lang = document.getElementById('form-full-lang').value;
+      const docDateYmd = (document.getElementById('form-full-date-picker')?.value || '').trim() || parseLetterDateFromDocNo(docNo);
+      const dateTh = (document.getElementById('form-full-date')?.value || '').trim() || (docDateYmd ? formatThaiDateFromYMD(docDateYmd) : '');
+      const department = document.getElementById('form-full-department').value;
+      const urgency = document.getElementById('form-full-urgency').value;
+      const publishStartRaw = (document.getElementById('form-full-publish-start')?.value || '').trim();
+      const publishStartIso = publishStartRaw ? new Date(publishStartRaw).toISOString() : null;
+      const isFutureScheduled = Boolean(publishStartIso && new Date(publishStartIso).getTime() > Date.now());
+      const isPublished = isFutureScheduled ? true : document.getElementById('form-full-is-published').checked;
+      const isPinned = document.getElementById('form-full-is-pinned').checked;
+      const publishVayupak = Boolean(document.getElementById('form-full-publish-vayupak')?.checked);
+      const fileName = docType === 'link' ? (title + ' (ลิงก์)') : (selectedFullFile ? selectedFullFile.name : (docNo ? 'ว_' + docNo.replace(/[^a-zA-Z0-9ก-๙]/g, '_') + '.pdf' : 'เอกสาร.pdf'));
+
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const payload = {
+          title,
+          doc_no: docNo,
+          doc_date: docDateYmd || null,
+          date_th: dateTh || null,
+          category,
+          sub_category: subCategory || null,
+          department,
+          urgency,
+          description: desc,
+          note,
+          language: lang,
+          doc_type: docType,
+          link_url: linkUrl,
+          display_scope: displayScope,
+          period: period || null,
+          period_start: periodStart || null,
+          period_end: periodEnd || null,
+          period_mode: periodMode,
+          requires_approval: false,
+          approval_status: 'approved',
+          is_published: isPublished,
+          is_pinned: isPinned,
+          publish_vayupak: publishVayupak,
+          publish_start: publishStartIso,
+          filename: fileName
+        };
+
+        if (editId) {
+          if (selectedFullFile) {
+            const fd = new FormData();
+            Object.entries(payload).forEach(([k, v]) => {
+              if (k === 'publish_start') {
+                fd.append(k, v ? String(v) : '');
+              } else if (v !== undefined && v !== null) {
+                fd.append(k, String(v));
+              }
+            });
+            fd.append('file', selectedFullFile);
+            const res = await fetch(`${window.VAYUPAK_API_BASE}/documents/${Number(editId)}`, {
+              method: 'PUT',
+              headers: { Authorization: `Bearer ${token}` },
+              body: fd
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถบันทึกการแก้ไขได้');
+            selectedFullFile = null;
+            selectedFullFileDataUrl = null;
+          } else {
+            await window.vayupakUpdateDocApi(Number(editId), payload);
+          }
+          showToast('บันทึกการแก้ไขเอกสารเรียบร้อยแล้ว', 'success');
+          addAuditLog('แก้ไขเอกสาร (Super Admin)', title);
+        } else {
+          const fd = new FormData();
+          Object.entries(payload).forEach(([k, v]) => {
+            if (v !== undefined && v !== null) fd.append(k, String(v));
+          });
+          if (selectedFullFile) {
+            fd.append('file', selectedFullFile);
+          }
+          const res = await fetch(`${window.VAYUPAK_API_BASE}/documents`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`
+            },
+            body: fd
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถเพิ่มเอกสารได้');
+          selectedFullFile = null;
+          selectedFullFileDataUrl = null;
+          showToast(isFutureScheduled ? 'ตั้งเวลาเผยแพร่เอกสารแล้ว (แสดงเฉพาะหน้าของท่านจนกว่าจะถึงเวลา)' : 'เพิ่มเอกสารใหม่เข้าสู่ระบบเรียบร้อยแล้ว', 'success');
+          addAuditLog('เพิ่มเอกสารใหม่ (Super Admin)', title);
+        }
+
+        superDocPage = 1;
+        await renderMasterDocsTable();
+        closeCreateDocView();
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถบันทึกเอกสารได้', 'error');
+      }
     }
 
     function openSuperAdminEditDoc(docId) {
-      let docs = [];
-      try {
-        docs = JSON.parse(localStorage.getItem('vayupak_admin_docs') || '[]');
-      } catch(e) {}
-
-      const doc = docs.find(d => String(d.id) === String(docId));
+      const doc = superAdminDocsCache.find(d => String(d.id) === String(docId));
       if (!doc) {
         showToast('ไม่พบข้อมูลเอกสารในระบบ', 'error');
         return;
       }
+      const delBtn = document.getElementById('super-delete-doc-btn');
+      if (delBtn) delBtn.classList.remove('hidden');
+      const saveBtnText = document.getElementById('super-save-doc-btn-text');
+      if (saveBtnText) saveBtnText.textContent = 'บันทึกการแก้ไข (Super Admin)';
 
       currentSuperEditDoc = doc;
       selectedSuperNewFile = null;
@@ -2433,7 +4959,16 @@
       const catVal = catMap[doc.category] || doc.category || 'หนังสือเวียนทั่วไป';
       document.getElementById('super-edit-doc-category').value = catVal;
 
-      document.getElementById('super-edit-doc-dept').value = doc.department || 'สำนักงานปลัดกระทรวงการคลัง';
+      const deptEl = document.getElementById('super-edit-doc-dept');
+      if (deptEl) {
+        if (doc.department && !Array.from(deptEl.options).some(o => o.value === doc.department)) {
+          const extraOpt = document.createElement('option');
+          extraOpt.value = doc.department;
+          extraOpt.textContent = doc.department;
+          deptEl.appendChild(extraOpt);
+        }
+        deptEl.value = doc.department || '';
+      }
       document.getElementById('super-edit-doc-urgency').value = doc.urgency || 'ปกติ';
       
       const docType = doc.doc_type || 'file';
@@ -2481,8 +5016,14 @@
       document.getElementById('super-edit-doc-desc').value = doc.description || '';
       document.getElementById('super-edit-doc-scope').value = doc.display_scope || 'both';
       document.getElementById('super-edit-doc-approval').value = doc.approval_status || 'approved';
-      document.getElementById('super-edit-doc-published').checked = doc.is_published !== false;
       document.getElementById('super-edit-doc-pinned').checked = !!doc.is_pinned;
+      const superVayupakEl = document.getElementById('super-edit-doc-publish-vayupak');
+      if (superVayupakEl) superVayupakEl.checked = doc.publish_vayupak === true;
+      if (typeof window.vayupakLoadPublishSchedule === 'function') {
+        window.vayupakLoadPublishSchedule(doc.publish_start_local || '', 'super-edit-doc', doc.is_live);
+      } else {
+        document.getElementById('super-edit-doc-published').checked = doc.is_live !== false;
+      }
       document.getElementById('super-edit-audit-note').value = '';
 
       document.getElementById('modal-superadmin-edit-doc').classList.remove('hidden');
@@ -2547,11 +5088,16 @@
     }
 
     function previewSuperAdminDocById(docId) {
-      let docs = [];
-      try {
-        docs = JSON.parse(localStorage.getItem('vayupak_admin_docs') || '[]');
-      } catch(e) {}
-      const doc = docs.find(d => String(d.id) === String(docId));
+      let doc = Array.isArray(superAdminDocsCache)
+        ? superAdminDocsCache.find(d => String(d.id) === String(docId))
+        : null;
+      if (!doc) {
+        let docs = [];
+        try {
+          docs = JSON.parse(localStorage.getItem('vayupak_admin_docs') || '[]');
+        } catch(e) {}
+        doc = docs.find(d => String(d.id) === String(docId));
+      }
       if (doc) {
         renderSuperPreviewDoc(doc);
       } else {
@@ -2582,7 +5128,7 @@
         periodBox.classList.add('hidden');
       }
 
-      // Check if uploaded file DataURL exists
+      // Check if uploaded file DataURL or real backend PDF exists
       if (doc.file_data_url) {
         typeBadge.textContent = 'PDF Document Attachment';
         iframeWrapper.classList.remove('hidden');
@@ -2590,6 +5136,16 @@
         iframe.src = doc.file_data_url;
         dlBtn.href = doc.file_data_url;
         dlBtn.setAttribute('download', doc.file_name || 'document.pdf');
+      } else if (doc.id && doc.doc_type !== 'link') {
+        const apiBase = window.VAYUPAK_API_BASE || '/api';
+        const inlineUrl = window.vayupakDocFileUrl(doc.id, true);
+        const downloadUrl = window.vayupakDocFileUrl(doc.id, false);
+        typeBadge.textContent = 'ไฟล์เอกสาร PDF จริง';
+        iframeWrapper.classList.remove('hidden');
+        paper.classList.add('hidden');
+        iframe.src = inlineUrl;
+        dlBtn.href = downloadUrl;
+        dlBtn.setAttribute('download', doc.file_name || ((doc.doc_no || 'doc') + '.pdf'));
       } else {
         typeBadge.textContent = 'บันทึกข้อความราชการ (ตราครุฑ)';
         iframeWrapper.classList.add('hidden');
@@ -2607,21 +5163,8 @@
       if (iframe) iframe.src = '';
     }
 
-    function saveSuperAdminEditDoc() {
+    async function saveSuperAdminEditDoc() {
       const docId = document.getElementById('super-edit-doc-id').value;
-      if (!docId) return;
-
-      let docs = [];
-      try {
-        docs = JSON.parse(localStorage.getItem('vayupak_admin_docs') || '[]');
-      } catch(e) {}
-
-      const idx = docs.findIndex(d => String(d.id) === String(docId));
-      if (idx === -1) {
-        showToast('ไม่พบเอกสารที่ต้องการแก้ไข', 'error');
-        return;
-      }
-
       const docNo = document.getElementById('super-edit-doc-no').value.trim();
       const dateVal = document.getElementById('super-edit-doc-date').value.trim();
       const title = document.getElementById('super-edit-doc-title').value.trim();
@@ -2632,14 +5175,142 @@
       const linkUrl = document.getElementById('super-edit-link-url').value.trim();
       const period = document.getElementById('super-edit-doc-period').value.trim();
       const desc = document.getElementById('super-edit-doc-desc').value.trim();
+      const superPubStartRaw = (document.getElementById('super-edit-doc-publish-start')?.value || '').trim();
+      const superPubStartIso = superPubStartRaw ? new Date(superPubStartRaw).toISOString() : null;
+      const isSuperFutureScheduled = Boolean(superPubStartIso && new Date(superPubStartIso).getTime() > Date.now());
+      const isPublished = isSuperFutureScheduled ? true : document.getElementById('super-edit-doc-published').checked;
+      const isPinned = document.getElementById('super-edit-doc-pinned').checked;
+      const superPublishVayupak = Boolean(document.getElementById('super-edit-doc-publish-vayupak')?.checked);
+
+      if (!title) {
+        showToast('กรุณากรอกชื่อเรื่องเอกสาร', 'error');
+        return;
+      }
+
+      // Create Mode (when docId is empty)
+      if (!docId) {
+        try {
+          const token = sessionStorage.getItem('vayupak_auth_token');
+          const fd = new FormData();
+          fd.append('title', title);
+          fd.append('doc_no', docNo);
+          fd.append('date_th', dateVal);
+          fd.append('description', desc);
+          fd.append('urgency', urgency);
+          fd.append('doc_type', docType);
+          fd.append('link_url', linkUrl);
+          if (period) fd.append('period', period);
+          fd.append('is_published', String(isPublished));
+          fd.append('is_pinned', String(isPinned));
+          fd.append('publish_vayupak', String(superPublishVayupak));
+          fd.append('publish_start', superPubStartIso || '');
+          fd.append('category', category);
+          fd.append('department', dept);
+          if (selectedSuperNewFile) {
+            fd.append('file', selectedSuperNewFile);
+          }
+
+          const res = await fetch(`${window.VAYUPAK_API_BASE}/documents`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`
+            },
+            body: fd
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            throw new Error(json.message || 'ไม่สามารถเพิ่มเอกสารได้');
+          }
+          selectedSuperNewFile = null;
+          selectedSuperNewFileDataUrl = null;
+          closeSuperAdminEditDocModal();
+          superDocPage = 1;
+          await renderMasterDocsTable();
+          showToast('เพิ่มเอกสารใหม่เข้าสู่ระบบเรียบร้อยแล้ว', 'success');
+          addAuditLog('เพิ่มเอกสารใหม่ (Super Admin)', title);
+          return;
+        } catch (err) {
+          showToast(err.message || 'ไม่สามารถเพิ่มเอกสารได้', 'error');
+          return;
+        }
+      }
+
+      const idx = superAdminDocsCache.findIndex(d => String(d.id) === String(docId));
+      if (idx === -1) {
+        showToast('ไม่พบเอกสารที่ต้องการแก้ไข', 'error');
+        return;
+      }
+
+      const docs = superAdminDocsCache;
+
       const scope = document.getElementById('super-edit-doc-scope').value;
       const approvalStatus = document.getElementById('super-edit-doc-approval').value;
-      const isPublished = document.getElementById('super-edit-doc-published').checked;
-      const isPinned = document.getElementById('super-edit-doc-pinned').checked;
       const auditNote = document.getElementById('super-edit-audit-note').value.trim();
 
-      if (!docNo || !title) {
-        showToast('กรุณาระบุเลขที่หนังสือและชื่อเอกสารให้ครบถ้วน', 'error');
+      try {
+        let updatedDoc = null;
+        if (selectedSuperNewFile) {
+          const token = sessionStorage.getItem('vayupak_auth_token');
+          const fd = new FormData();
+          fd.append('title', title);
+          fd.append('doc_no', docNo);
+          if (dateVal) fd.append('date_th', dateVal);
+          fd.append('description', desc);
+          fd.append('urgency', urgency);
+          fd.append('doc_type', docType);
+          fd.append('link_url', linkUrl);
+          fd.append('period', period || '');
+          fd.append('is_published', String(isPublished));
+          fd.append('is_pinned', String(isPinned));
+          fd.append('publish_vayupak', String(superPublishVayupak));
+          fd.append('publish_start', superPubStartIso || '');
+          fd.append('category', category);
+          fd.append('department', dept);
+          fd.append('file', selectedSuperNewFile);
+
+          const res = await fetch(`${window.VAYUPAK_API_BASE}/documents/${docId}`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${token}` },
+            body: fd
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || !json.success) {
+            throw new Error(json.message || 'ไม่สามารถบันทึกการแก้ไขได้');
+          }
+          updatedDoc = json.data ? window.vayupakMapApiDoc(json.data) : null;
+          selectedSuperNewFile = null;
+          selectedSuperNewFileDataUrl = null;
+        } else {
+          updatedDoc = await window.vayupakUpdateDocApi(docId, {
+            title,
+            doc_no: docNo,
+            description: desc,
+            urgency,
+            doc_type: docType,
+            link_url: linkUrl,
+            period: period || null,
+            is_published: isPublished,
+            is_pinned: isPinned,
+            publish_vayupak: superPublishVayupak,
+            publish_start: superPubStartIso,
+            category,
+            department: dept
+          });
+        }
+        if (updatedDoc) {
+          superAdminDocsCache[idx] = { ...superAdminDocsCache[idx], ...updatedDoc };
+        }
+        closeSuperAdminEditDocModal();
+        renderMasterDocsTable(superAdminDocsCache);
+        showToast('บันทึกการแก้ไขลงฐานข้อมูลเรียบร้อยแล้ว');
+        return;
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถบันทึกการแก้ไขได้', 'error');
+        return;
+      }
+
+      if (!title) {
+        showToast('กรุณาระบุชื่อเอกสารให้ครบถ้วน', 'error');
         return;
       }
 
@@ -2719,39 +5390,38 @@
       showToast(`บันทึกการแก้ไขเอกสาร "${docNo}" เรียบร้อยแล้ว`, 'success');
     }
 
-    function confirmDeleteMasterDoc(docId) {
-      let docs = [];
-      try {
-        docs = JSON.parse(localStorage.getItem('vayupak_admin_docs') || '[]');
-      } catch(e) {}
-
-      const doc = docs.find(d => String(d.id) === String(docId));
-      if (!doc) return;
+    async function confirmDeleteMasterDoc(docId) {
+      let doc = Array.isArray(superAdminDocsCache)
+        ? superAdminDocsCache.find(d => String(d.id) === String(docId))
+        : null;
+      if (!doc) {
+        try {
+          const localDocs = JSON.parse(localStorage.getItem('vayupak_admin_docs') || '[]');
+          doc = localDocs.find(d => String(d.id) === String(docId)) || null;
+        } catch(e) {}
+      }
+      if (!doc) {
+        showToast('ไม่พบข้อมูลเอกสารที่ต้องการลบ', 'error');
+        return;
+      }
 
       const docNo = doc.doc_no || doc.doc_number || docId;
-      if (confirm(`คุณแน่ใจหรือไม่ว่าต้องการลบเอกสาร "${doc.title}" (${docNo}) ย้ายไปยังถังขยะ?`)) {
-        // Move to trash
-        try {
-          const now = new Date();
-          const thaiMonths = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
-          const dateStr = `${now.getDate()} ${thaiMonths[now.getMonth()]} ${now.getFullYear() + 543}`;
-          let trash = JSON.parse(localStorage.getItem('vayupak_trash_docs') || '[]');
-          trash.unshift({ ...doc, deleted_at: dateStr, deleted_by: 'Super Admin' });
-          localStorage.setItem('vayupak_trash_docs', JSON.stringify(trash));
-        } catch(e) {}
+      const confirmed = await window.vayupakConfirmDelete({
+        title: 'ยืนยันการลบเอกสารดาวน์โหลด',
+        messageHtml: `ยืนยันว่าจะลบเอกสารเลขที่ <strong>${escapeHtml(String(docNo))}</strong>: <br><span class="text-slate-700 italic">"${escapeHtml(doc.title || '-')}"</span> ใช่หรือไม่?`,
+        confirmText: 'ยืนยันการลบ'
+      });
+      if (!confirmed) return;
 
-        docs = docs.filter(d => String(d.id) !== String(docId));
-        localStorage.setItem('vayupak_admin_docs', JSON.stringify(docs));
-
-        try {
-          let dirDocs = JSON.parse(localStorage.getItem('vayupak_director_docs') || '[]');
-          dirDocs = dirDocs.filter(d => String(d.id) !== String(docId));
-          localStorage.setItem('vayupak_director_docs', JSON.stringify(dirDocs));
-        } catch(e) {}
-
-        addAuditLog('ลบเอกสารระบบ (Super Admin Master Delete)', `${doc.title} (${docNo})`);
-        renderMasterDocsTable();
-        showToast(`ย้ายเอกสารไปยังถังขยะเรียบร้อยแล้ว สามารถกู้คืนได้ที่เมนูตั้งค่าบัญชี`, 'info');
+      try {
+        await window.vayupakDeleteDocApi(doc.id);
+        superAdminDocsCache = superAdminDocsCache.filter(d => String(d.id) !== String(doc.id));
+        addAuditLog('ลบเอกสารระบบ (Super Admin Master Delete)', `${doc.title || '-'} (${docNo})`);
+        await renderMasterDocsTable();
+        updateSuperRecoveryBadge();
+        showToast('ลบเอกสารเรียบร้อยแล้ว', 'success');
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถลบเอกสารได้', 'error');
       }
     }
 
@@ -2763,68 +5433,469 @@
     }
 
     function filterMasterDocs() {
-      const q = document.getElementById('doc-master-search').value.trim().toLowerCase();
-      const cat = document.getElementById('doc-master-category-filter').value;
-      const dept = document.getElementById('doc-master-dept-filter').value;
-
-      let docs = [];
-      const stored = localStorage.getItem('vayupak_admin_docs');
-      if (stored) {
-        try { docs = JSON.parse(stored); } catch(e) {}
-      }
-
-      const filtered = docs.filter(d => {
-        const matchQ = !q || (d.title && d.title.toLowerCase().includes(q)) || (d.doc_number && d.doc_number.toLowerCase().includes(q));
-        const matchCat = cat === 'all' || d.category === cat;
-        const matchDept = dept === 'all' || (d.department && d.department.includes(dept));
-        return matchQ && matchCat && matchDept;
-      });
-
-      populateDocsTbody(filtered);
+      onMasterDocsFilterChange();
     }
 
-    function toggleDocPin(docId) {
-      showToast('ปรับสถานะการปักหมุดเอกสารเด่นเรียบร้อยแล้ว', 'success');
-      addAuditLog('ปักหมุดเอกสารเด่น', `เอกสาร ID: ${docId}`);
+    async function toggleSuperDocPublish(docId, isPublished) {
+      const idx = superAdminDocsCache.findIndex(d => String(d.id) === String(docId));
+      const existing = idx !== -1 ? superAdminDocsCache[idx] : null;
+      try {
+        const updateBody = (isPublished && existing && existing.is_scheduled)
+          ? { is_published: true, publish_start: null }
+          : { is_published: isPublished };
+        const updated = await window.vayupakUpdateDocApi(docId, updateBody);
+        if (idx !== -1) {
+          superAdminDocsCache[idx] = updated ? { ...superAdminDocsCache[idx], ...updated } : { ...superAdminDocsCache[idx], is_published: isPublished };
+        }
+        populateDocsTbody(superAdminDocsCache);
+        showToast(
+          updateBody.publish_start === null
+            ? 'เปิดการเผยแพร่เอกสารทันทีแล้ว (ยกเลิกการตั้งเวลาล่วงหน้า)'
+            : (isPublished ? 'เปิดการเผยแพร่เอกสารบนหน้าเว็บแล้ว' : 'ปิดการเผยแพร่เอกสารแล้ว (ซ่อนจากหน้าเว็บ)'),
+          'success'
+        );
+        addAuditLog(isPublished ? 'เผยแพร่เอกสาร' : 'ซ่อนเอกสาร', `เอกสาร ID: ${docId}`);
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถเปลี่ยนสถานะการเผยแพร่ได้', 'error');
+        populateDocsTbody(superAdminDocsCache);
+      }
+    }
+
+    async function toggleSuperDocVayupak(docId, isVayupak) {
+      const idx = superAdminDocsCache.findIndex(d => String(d.id) === String(docId));
+      try {
+        const updated = await window.vayupakUpdateDocApi(docId, { publish_vayupak: isVayupak });
+        if (idx !== -1) {
+          superAdminDocsCache[idx] = updated ? { ...superAdminDocsCache[idx], ...updated } : { ...superAdminDocsCache[idx], publish_vayupak: isVayupak };
+        }
+        showToast(isVayupak ? 'เปิดการเผยแพร่บนหน้า vayupak.net แล้ว' : 'ปิดการเผยแพร่บนหน้า vayupak.net แล้ว (แสดงเฉพาะหน้า สป.กค.)', 'success');
+        addAuditLog(isVayupak ? 'เปิดเผยแพร่ vayupak.net' : 'ปิดเผยแพร่ vayupak.net', `เอกสาร ID: ${docId}`);
+        await renderMasterDocsTable();
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถเปลี่ยนสถานะ vayupak.net ได้', 'error');
+        populateDocsTbody(superAdminDocsCache, superDocTotalItems);
+      }
+    }
+
+    async function toggleDocPin(docId) {
+      const idx = superAdminDocsCache.findIndex(d => String(d.id) === String(docId));
+      const nextPinned = idx !== -1 ? !superAdminDocsCache[idx].is_pinned : true;
+      try {
+        await window.vayupakUpdateDocApi(docId, { is_pinned: nextPinned });
+        if (idx !== -1) {
+          superAdminDocsCache[idx].is_pinned = nextPinned;
+        }
+        populateDocsTbody(superAdminDocsCache);
+        showToast(nextPinned ? 'ปักหมุดเอกสารเด่นเรียบร้อยแล้ว' : 'ยกเลิกการปักหมุดแล้ว', 'success');
+        addAuditLog('ปักหมุดเอกสารเด่น', `เอกสาร ID: ${docId}`);
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถเปลี่ยนสถานะปักหมุดได้', 'error');
+      }
     }
 
     // --- 10. AUDIT TRAIL LOGS ---
+    let currentAuditSubTab = 'login'; // 'login' | 'actions'
+    let currentAuditRows = [];
+
+    function switchAuditSubTab(subTab) {
+      currentAuditSubTab = subTab;
+      const btnLogin = document.getElementById('audit-subtab-login');
+      const btnActions = document.getElementById('audit-subtab-actions');
+      if (btnLogin && btnActions) {
+        if (subTab === 'login') {
+          btnLogin.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-royal-700 shadow-2xs transition flex items-center gap-1.5';
+          btnActions.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5';
+        } else {
+          btnActions.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-royal-700 shadow-2xs transition flex items-center gap-1.5';
+          btnLogin.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5';
+        }
+      }
+      loadAuditSecurityView(1);
+    }
+
+    function formatThaiDateTimeFull(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return String(isoStr);
+      const months = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+      const day = d.getDate();
+      const month = months[d.getMonth()];
+      const year = d.getFullYear() + 543;
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return `${day} ${month} ${year} เวลา ${hh}:${mm}:${ss} น.`;
+    }
+
+    function getRoleLabelThai(role) {
+      const map = { superadmin: 'ซุปเปอร์แอดมิน', director: 'ผู้อำนวยการส่วน', admin: 'ผู้ดูแลระบบ / เจ้าหน้าที่', staff: 'เจ้าหน้าที่' };
+      return map[role] || role || 'ผู้ใช้งาน';
+    }
+
+    function getLoginEventLabel(ev) {
+      const map = {
+        login_success: 'เข้าสู่ระบบสำเร็จ',
+        login_failed: 'เข้าสู่ระบบไม่สำเร็จ',
+        logout: 'ออกจากระบบ',
+        pending_approval: 'เข้าสู่ระบบครั้งแรก (รออนุมัติ)'
+      };
+      return map[ev] || ev || '-';
+    }
+
+    function initAuditDateDefaults() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const todayStr = `${yyyy}-${mm}-${dd}`;
+
+      const startEl = document.getElementById('audit-start-date');
+      const endEl = document.getElementById('audit-end-date');
+      if (startEl && !startEl.value) startEl.value = todayStr;
+      if (endEl && !endEl.value) endEl.value = todayStr;
+
+      const monthEl = document.getElementById('audit-month-picker');
+      if (monthEl && !monthEl.value) monthEl.value = `${yyyy}-${mm}`;
+
+      const weekEl = document.getElementById('audit-week-picker');
+      if (weekEl && !weekEl.value) {
+        const tmp = new Date(Date.UTC(yyyy, now.getMonth(), now.getDate()));
+        const dayNum = tmp.getUTCDay() || 7;
+        tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
+        const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+        const weekNo = Math.ceil((((tmp - yearStart) / 86400000) + 1) / 7);
+        weekEl.value = `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+      }
+
+      const yearEl = document.getElementById('audit-year-picker');
+      if (yearEl && yearEl.options.length === 0) {
+        for (let y = yyyy + 1; y >= yyyy - 5; y--) {
+          const opt = document.createElement('option');
+          opt.value = String(y);
+          opt.textContent = `ปี พ.ศ. ${y + 543} (${y})`;
+          if (y === yyyy) opt.selected = true;
+          yearEl.appendChild(opt);
+        }
+      }
+    }
+
+    function onAuditPeriodModeChange() {
+      initAuditDateDefaults();
+      const mode = document.getElementById('audit-period-mode')?.value || 'all';
+      const panel = document.getElementById('audit-period-controls');
+      const wraps = {
+        week: document.getElementById('audit-week-wrap'),
+        month: document.getElementById('audit-month-wrap'),
+        year: document.getElementById('audit-year-wrap'),
+        custom: document.getElementById('audit-custom-wrap')
+      };
+
+      Object.entries(wraps).forEach(([k, el]) => {
+        if (!el) return;
+        el.classList.toggle('hidden', k !== mode);
+        el.classList.toggle('flex', k === mode);
+      });
+
+      if (panel) {
+        panel.classList.toggle('hidden', mode === 'all');
+        panel.classList.toggle('flex', mode !== 'all');
+      }
+
+      loadAuditSecurityView(1);
+    }
+
+    function resetAuditDateFilter() {
+      const modeEl = document.getElementById('audit-period-mode');
+      if (modeEl) modeEl.value = 'all';
+      onAuditPeriodModeChange();
+    }
+
+    function getAuditDateRange() {
+      const mode = document.getElementById('audit-period-mode')?.value || 'all';
+      const labelEl = document.getElementById('audit-date-range-label');
+      const pad = (n) => String(n).padStart(2, '0');
+      const fmtYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const thaiMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+      const fmtTh = (ymd) => {
+        if (!ymd) return '';
+        const [y, m, d] = ymd.split('-').map(Number);
+        return `${d} ${thaiMonths[m - 1]} ${y + 543}`;
+      };
+
+      let startDate = '';
+      let endDate = '';
+
+      if (mode === 'week') {
+        const wVal = document.getElementById('audit-week-picker')?.value || '';
+        const m = wVal.match(/^(\d{4})-W(\d{2})$/);
+        if (m) {
+          const yr = Number(m[1]);
+          const wk = Number(m[2]);
+          const jan4 = new Date(yr, 0, 4);
+          const jan4Day = jan4.getDay() || 7;
+          const monday = new Date(yr, 0, 4 - jan4Day + 1 + (wk - 1) * 7);
+          const sunday = new Date(monday);
+          sunday.setDate(monday.getDate() + 6);
+          startDate = fmtYmd(monday);
+          endDate = fmtYmd(sunday);
+        }
+      } else if (mode === 'month') {
+        const mVal = document.getElementById('audit-month-picker')?.value || '';
+        const m = mVal.match(/^(\d{4})-(\d{2})$/);
+        if (m) {
+          const yr = Number(m[1]);
+          const mo = Number(m[2]);
+          const lastDay = new Date(yr, mo, 0).getDate();
+          startDate = `${yr}-${pad(mo)}-01`;
+          endDate = `${yr}-${pad(mo)}-${pad(lastDay)}`;
+        }
+      } else if (mode === 'year') {
+        const yVal = document.getElementById('audit-year-picker')?.value || '';
+        if (/^\d{4}$/.test(yVal)) {
+          startDate = `${yVal}-01-01`;
+          endDate = `${yVal}-12-31`;
+        }
+      } else if (mode === 'custom') {
+        startDate = document.getElementById('audit-start-date')?.value || '';
+        endDate = document.getElementById('audit-end-date')?.value || '';
+      }
+
+      if (labelEl) {
+        if (startDate && endDate) {
+          labelEl.textContent = startDate === endDate
+            ? `วันที่ ${fmtTh(startDate)}`
+            : `ช่วงวันที่ ${fmtTh(startDate)} – ${fmtTh(endDate)}`;
+        } else if (startDate) {
+          labelEl.textContent = `ตั้งแต่ ${fmtTh(startDate)}`;
+        } else if (endDate) {
+          labelEl.textContent = `ถึง ${fmtTh(endDate)}`;
+        } else {
+          labelEl.textContent = '';
+        }
+      }
+
+      return { startDate, endDate };
+    }
+
+    async function loadAuditSecurityView(page = 1) {
+      const tbody = document.getElementById('audit-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400 text-xs"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>กำลังโหลดข้อมูลประวัติความปลอดภัย...</td></tr>';
+
+      const q = (document.getElementById('audit-search-input')?.value || '').trim();
+      const status = document.getElementById('audit-status-filter')?.value || 'all';
+      const { startDate, endDate } = getAuditDateRange();
+      const params = new URLSearchParams({ page: String(page), limit: '10' });
+      if (q) params.set('search', q);
+      if (status && status !== 'all') params.set('status', status);
+      if (startDate) params.set('start_date', startDate);
+      if (endDate) params.set('end_date', endDate);
+
+      const endpoint = currentAuditSubTab === 'login'
+        ? `${window.VAYUPAK_API_BASE}/audit/login-logs?${params}`
+        : `${window.VAYUPAK_API_BASE}/audit/logs?${params}`;
+
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(endpoint, { headers: { Authorization: `Bearer ${token}` } });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถโหลดข้อมูล Log ได้');
+        currentAuditRows = Array.isArray(json.data) ? json.data : [];
+        renderAuditLogsTable();
+
+        const tableEl = tbody.closest('table');
+        const tableWrap = tableEl ? tableEl.parentElement : null;
+        if (tableWrap && tableWrap.parentElement) {
+          let pagBar = document.getElementById('audit-pagination-bar');
+          if (!pagBar) {
+            pagBar = document.createElement('div');
+            pagBar.id = 'audit-pagination-bar';
+            pagBar.className = 'px-4 py-3 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600';
+            tableWrap.parentElement.appendChild(pagBar);
+          }
+          const pg = json.pagination || {};
+          const curPage = Number(pg.page || page || 1);
+          const totalItems = Number(pg.total ?? currentAuditRows.length);
+          const totalPages = Math.max(1, Number(pg.totalPages || pg.total_pages || Math.ceil(totalItems / 10) || 1));
+          pagBar.innerHTML = `
+            <div>หน้า <strong class="text-slate-800">${curPage}</strong> / ${totalPages} (ทั้งหมด ${totalItems.toLocaleString()} รายการ)</div>
+            <div class="flex items-center gap-2">
+              <button type="button" ${curPage <= 1 ? 'disabled' : ''} onclick="loadAuditSecurityView(${curPage - 1})" class="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition">ก่อนหน้า</button>
+              <button type="button" ${curPage >= totalPages ? 'disabled' : ''} onclick="loadAuditSecurityView(${curPage + 1})" class="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition">ถัดไป</button>
+            </div>
+          `;
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-rose-500 text-xs">${escapeHtml(err.message || 'ไม่สามารถโหลดข้อมูลได้')}</td></tr>`;
+      }
+    }
+
     function renderAuditLogsTable() {
       const tbody = document.getElementById('audit-table-body');
+      if (!tbody) return;
       tbody.innerHTML = '';
 
-      auditLogs.forEach(log => {
+      if (currentAuditRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400 text-xs">ไม่พบรายการบันทึกประวัติความปลอดภัย</td></tr>';
+        return;
+      }
+
+      currentAuditRows.forEach((log, idx) => {
         const tr = document.createElement('tr');
-        tr.className = "hover:bg-slate-50 transition";
+        tr.className = 'hover:bg-slate-50 transition cursor-pointer';
+        tr.onclick = () => openAuditDetailModal(idx);
+
+        const timeText = formatThaiDateTimeFull(log.created_at);
+        const actorDisplay = `${escapeHtml(log.username || log.actor_name || '-')} — ${escapeHtml(getRoleLabelThai(log.actor_role || log.role))}`;
+        const activity = currentAuditSubTab === 'login' ? getLoginEventLabel(log.event_type) : (log.action || '-');
+        const detailSummary = currentAuditSubTab === 'login'
+          ? (log.reason || (log.portal ? `Portal: ${log.portal}` : '-'))
+          : (log.target_name || '-');
+        const st = log.status || 'success';
+        const stBadge = st === 'success'
+          ? '<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">สำเร็จ</span>'
+          : st === 'pending'
+            ? '<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">รออนุมัติ</span>'
+            : '<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">ไม่สำเร็จ</span>';
+
         tr.innerHTML = `
-          <td class="py-2.5 px-4 font-mono text-[11px] text-slate-500">${log.time}</td>
-          <td class="py-2.5 px-4 font-semibold text-slate-800">${log.user}</td>
-          <td class="py-2.5 px-4 font-medium text-slate-700">${log.action}</td>
-          <td class="py-2.5 px-4 text-slate-600 font-mono text-[11px]">${log.target}</td>
-          <td class="py-2.5 px-4 font-mono text-slate-400 text-[11px]">${log.ip}</td>
+          <td class="py-2.5 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">${escapeHtml(timeText)}</td>
+          <td class="py-2.5 px-4 font-semibold text-slate-800">${actorDisplay}</td>
+          <td class="py-2.5 px-4 font-medium text-slate-700">${escapeHtml(activity)}</td>
+          <td class="py-2.5 px-4 text-slate-600 text-[11px] max-w-xs truncate">${escapeHtml(detailSummary)}</td>
+          <td class="py-2.5 px-4 font-mono text-slate-500 text-[11px]">${escapeHtml(log.ip_address || '-')}</td>
+          <td class="py-2.5 px-4 text-center">${stBadge}</td>
           <td class="py-2.5 px-4 text-center">
-            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-              สำเร็จ (200 OK)
-            </span>
+            <button type="button" onclick="event.stopPropagation(); openAuditDetailModal(${idx})" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">ดูรายละเอียด</button>
           </td>
         `;
         tbody.appendChild(tr);
       });
     }
 
-    function exportAuditLog() {
-      let csvContent = "data:text/csv;charset=utf-8,Time,User,Action,Target,IP,Status\n";
-      auditLogs.forEach(l => {
-        csvContent += `"${l.time}","${l.user}","${l.action}","${l.target}","${l.ip}","${l.status}"\n`;
+    function renderJsonFields(obj, colorClass) {
+      if (!obj || typeof obj !== 'object' || Object.keys(obj).length === 0) {
+        return `<div class="${colorClass} text-xs">- ไม่มีข้อมูล -</div>`;
+      }
+      return Object.entries(obj).map(([k, v]) => `
+        <div class="${colorClass} text-xs sm:text-sm">${escapeHtml(k)}: ${escapeHtml(v ?? '-')}</div>
+      `).join('');
+    }
+
+    function openAuditDetailModal(idx) {
+      const log = currentAuditRows[idx];
+      if (!log) return;
+      const badge = document.getElementById('audit-detail-status-badge');
+      const body = document.getElementById('audit-detail-body');
+      const st = log.status || 'success';
+      if (badge) {
+        badge.className = st === 'success'
+          ? 'px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700'
+          : st === 'pending'
+            ? 'px-3 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800'
+            : 'px-3 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700';
+        badge.textContent = st === 'success' ? 'สำเร็จ' : st === 'pending' ? 'รออนุมัติ' : 'ไม่สำเร็จ';
+      }
+
+      const actorText = `${log.username || log.actor_name || '-'} — ${getRoleLabelThai(log.actor_role || log.role)}`;
+      const activityText = currentAuditSubTab === 'login' ? getLoginEventLabel(log.event_type) : (log.action || '-');
+      const timeText = formatThaiDateTimeFull(log.created_at);
+      const ipText = log.ip_address || '-';
+
+      let diffHtml = '';
+      if (currentAuditSubTab === 'login') {
+        diffHtml = `
+          <div class="pt-4 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-semibold text-slate-500">รายละเอียดการเข้าสู่ระบบ</div>
+            <div class="text-sm text-slate-800">Portal: ${escapeHtml(log.portal || '-')}</div>
+            <div class="text-sm ${st === 'success' ? 'text-emerald-700' : 'text-rose-600'}">เหตุผล / หมายเหตุ: ${escapeHtml(log.reason || '-')}</div>
+          </div>
+        `;
+      } else {
+        diffHtml = `
+          <div class="pt-4 border-t border-slate-100 space-y-4">
+            <div>
+              <div class="font-bold text-slate-800 text-sm mb-1.5">ข้อมูลก่อนแก้ไข</div>
+              <div class="space-y-1">${renderJsonFields(log.before_data, 'text-slate-500')}</div>
+            </div>
+            <div>
+              <div class="font-bold text-slate-800 text-sm mb-1.5">ข้อมูลหลังแก้ไข</div>
+              <div class="space-y-1">${renderJsonFields(log.after_data, 'text-emerald-700 font-medium')}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      body.innerHTML = `
+        <div class="space-y-3">
+          <div>
+            <div class="text-xs text-slate-400">ผู้ดำเนินการ</div>
+            <div class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(actorText)}</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400">กิจกรรม</div>
+            <div class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(activityText)}</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400">วันที่และเวลา</div>
+            <div class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(timeText)}</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400">IP Address</div>
+            <div class="font-bold text-slate-900 text-sm sm:text-base font-mono">${escapeHtml(ipText)}</div>
+          </div>
+        </div>
+        ${diffHtml}
+      `;
+      document.getElementById('modal-audit-detail').classList.remove('hidden');
+    }
+
+    function closeAuditDetailModal() {
+      document.getElementById('modal-audit-detail').classList.add('hidden');
+    }
+
+    async function exportAuditLog() {
+      const q = (document.getElementById('audit-search-input')?.value || '').trim();
+      const status = document.getElementById('audit-status-filter')?.value || 'all';
+      const { startDate, endDate } = getAuditDateRange();
+      const params = new URLSearchParams({
+        type: currentAuditSubTab === 'login' ? 'login' : 'actions',
+        status
       });
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute("download", `mof_security_audit_${Date.now()}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      showToast('ดาวน์โหลดรายงานประวัติความปลอดภัย CSV สำเร็จ', 'success');
+      if (q) params.set('search', q);
+      if (startDate) params.set('start_date', startDate);
+      if (endDate) params.set('end_date', endDate);
+
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/audit/export?${params}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson.message || 'ไม่สามารถส่งออกไฟล์ Excel ได้');
+        }
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('spreadsheetml')) {
+          throw new Error('รูปแบบไฟล์ที่ตอบกลับไม่ใช่ Excel (.xlsx)');
+        }
+        const rawBuf = await res.arrayBuffer();
+        const blob = new Blob([rawBuf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        const rangeTag = startDate && endDate
+          ? (startDate === endDate ? startDate : `${startDate}_to_${endDate}`)
+          : (startDate || endDate || 'all');
+        link.download = `vayupak_${currentAuditSubTab === 'login' ? 'login_history' : 'audit_trail'}_${rangeTag}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast('ส่งออกไฟล์ Excel (.xlsx) สำเร็จ', 'success');
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถส่งออกไฟล์ Excel ได้', 'error');
+      }
     }
 
     // --- 11. KPI COUNTERS ---
@@ -2873,20 +5944,45 @@
     // =======================================================
     // SUPER ADMIN ACCOUNT SETTINGS FUNCTIONS
     // =======================================================
+    async function loadSuperDepartmentOptions() {
+      const dl = document.getElementById('super-account-department-list');
+      if (!dl) return;
+      try {
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/departments`);
+        if (!res.ok) return;
+        const json = await res.json();
+        const names = (json.data || []).map(d => d.name).filter(Boolean);
+        if (names.length > 0) {
+          dl.innerHTML = names.map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
+        }
+      } catch (e) {}
+    }
+
     function loadSuperAccountProfile() {
-      const users = JSON.parse(localStorage.getItem('vayupak_users') || '[]');
-      const currentUser = users.find(u => u.role === 'superadmin') || {
-        name: 'ดร.สมชาย วงศ์สุวรรณ',
-        username: 'superadmin',
-        email: 'superadmin@mof.go.th',
-        phone: '02-273-9000 ต่อ 101',
-        department: 'สำนักงานปลัดกระทรวงการคลัง',
-        position: 'ผู้ดูแลระบบสารสนเทศสูงสุด (Super Admin)',
+      loadSuperDepartmentOptions();
+      const authUser = window.vayupakAuthUser || (() => {
+        try { return JSON.parse(sessionStorage.getItem('vayupak_auth_user') || 'null'); } catch { return null; }
+      })();
+      const currentUser = authUser ? {
+        name: authUser.name || authUser.full_name || authUser.username || 'Super Admin',
+        username: authUser.username || '',
+        email: authUser.email || '',
+        phone: authUser.phone || '',
+        department: authUser.department || '',
+        position: authUser.position || '',
+        roleName: 'ผู้ดูแลระบบสูงสุด'
+      } : {
+        name: 'Super Admin',
+        username: '',
+        email: '',
+        phone: '',
+        department: '',
+        position: '',
         roleName: 'ผู้ดูแลระบบสูงสุด'
       };
       const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
       setVal('super-account-fullname', currentUser.name);
-      setVal('super-account-username', currentUser.username || 'superadmin');
+      setVal('super-account-username', currentUser.username);
       setVal('super-account-email', currentUser.email);
       setVal('super-account-phone', currentUser.phone);
       setVal('super-account-department', currentUser.department);
@@ -2895,47 +5991,80 @@
       const avatarEl = document.getElementById('super-account-avatar');
       const nameEl = document.getElementById('super-account-display-name');
       const roleEl = document.getElementById('super-account-display-role');
-      if (avatarEl) avatarEl.textContent = (currentUser.name || 'S').charAt(0).toUpperCase();
+      const sideAvatarEl = document.getElementById('super-sidebar-avatar');
+      const sideNameEl = document.getElementById('super-sidebar-name');
+      const sideRoleEl = document.getElementById('super-sidebar-role');
+      const initialChar = (currentUser.name || 'S').charAt(0).toUpperCase();
+      const roleText = currentUser.department ? `${currentUser.roleName} • ${currentUser.department}` : currentUser.roleName;
+      if (avatarEl) avatarEl.textContent = initialChar;
       if (nameEl) nameEl.textContent = currentUser.name || '-';
-      if (roleEl) roleEl.textContent = currentUser.roleName || currentUser.position || '-';
+      if (roleEl) roleEl.textContent = roleText;
+      if (sideAvatarEl) sideAvatarEl.textContent = initialChar;
+      if (sideNameEl) sideNameEl.textContent = currentUser.name || '-';
+      if (sideRoleEl) sideRoleEl.textContent = roleText;
     }
 
-    function saveSuperAccountProfile() {
-      const fullname = document.getElementById('super-account-fullname').value.trim();
-      if (!fullname) { showNotification('กรุณาระบุชื่อ–นามสกุล', 'warning'); return; }
+    async function saveSuperAccountProfile() {
+      const phone = document.getElementById('super-account-phone').value.trim();
+      const department = document.getElementById('super-account-department').value.trim();
+      const position = document.getElementById('super-account-position').value.trim();
+      const statusBanner = document.getElementById('super-account-save-status');
 
-      let users = JSON.parse(localStorage.getItem('vayupak_users') || '[]');
-      const idx = users.findIndex(u => u.role === 'superadmin');
-      const updatedUser = {
-        id: idx >= 0 ? users[idx].id : Date.now(),
-        name: fullname,
-        username: document.getElementById('super-account-username').value.trim(),
-        email: document.getElementById('super-account-email').value.trim(),
-        phone: document.getElementById('super-account-phone').value.trim(),
-        department: document.getElementById('super-account-department').value,
-        position: document.getElementById('super-account-position').value.trim(),
-        role: 'superadmin',
-        roleName: 'ผู้ดูแลระบบสูงสุด',
-        status: 'active'
-      };
-      if (idx >= 0) users[idx] = { ...users[idx], ...updatedUser };
-      else users.push(updatedUser);
-      localStorage.setItem('vayupak_users', JSON.stringify(users));
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/auth/me`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ phone, position, department })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          throw new Error(json.message || 'ไม่สามารถบันทึกข้อมูลส่วนตัวได้');
+        }
+        if (json.user) {
+          const mergedUser = { ...(window.vayupakAuthUser || {}), ...json.user };
+          window.vayupakAuthUser = mergedUser;
+          sessionStorage.setItem('vayupak_auth_user', JSON.stringify(mergedUser));
+        }
+        const fullname = (window.vayupakAuthUser && (window.vayupakAuthUser.name || window.vayupakAuthUser.username)) || 'Super Admin';
 
-      addAuditLog('แก้ไขโปรไฟล์', `แก้ไขข้อมูลบัญชี Super Admin: ${fullname}`);
+        addAuditLog('แก้ไขโปรไฟล์', `แก้ไขข้อมูลบัญชี Super Admin: ${fullname} (ส่วนงาน: ${department || '-'})`);
 
-      const avatarEl = document.getElementById('super-account-avatar');
-      const nameEl = document.getElementById('super-account-display-name');
-      if (avatarEl) avatarEl.textContent = fullname.charAt(0).toUpperCase();
-      if (nameEl) nameEl.textContent = fullname;
+        const avatarEl = document.getElementById('super-account-avatar');
+        const nameEl = document.getElementById('super-account-display-name');
+        const roleEl = document.getElementById('super-account-display-role');
+        const sideAvatarEl = document.getElementById('super-sidebar-avatar');
+        const sideNameEl = document.getElementById('super-sidebar-name');
+        const sideRoleEl = document.getElementById('super-sidebar-role');
+        const initialChar = fullname.charAt(0).toUpperCase();
+        const roleText = department ? `ผู้ดูแลระบบสูงสุด • ${department}` : 'ผู้ดูแลระบบสูงสุด';
+        if (avatarEl) avatarEl.textContent = initialChar;
+        if (nameEl) nameEl.textContent = fullname;
+        if (roleEl) roleEl.textContent = roleText;
+        if (sideAvatarEl) sideAvatarEl.textContent = initialChar;
+        if (sideNameEl) sideNameEl.textContent = fullname;
+        if (sideRoleEl) sideRoleEl.textContent = roleText;
 
-      showNotification('บันทึกข้อมูลโปรไฟล์ Super Admin สำเร็จแล้ว', 'success');
+        if (statusBanner) {
+          statusBanner.classList.remove('hidden');
+          setTimeout(() => statusBanner.classList.add('hidden'), 4000);
+        }
+        renderSuperActivityHistory();
+        showNotification('บันทึกข้อมูลโปรไฟล์ Super Admin สำเร็จแล้ว', 'success');
+      } catch (err) {
+        showNotification(err.message || 'ไม่สามารถบันทึกข้อมูลส่วนตัวได้', 'error');
+      }
     }
 
-    function renderSuperActivityHistory() {
+    async function renderSuperActivityHistory() {
       const tbody = document.getElementById('super-activity-history-tbody');
       if (!tbody) return;
-      const logs = JSON.parse(localStorage.getItem('vayupak_audit_logs') || '[]');
+      const logs = typeof window.vayupakFetchUserActivityLogsApi === 'function'
+        ? await window.vayupakFetchUserActivityLogsApi()
+        : (typeof window.vayupakGetUserActivityLogs === 'function' ? window.vayupakGetUserActivityLogs() : []);
 
       if (logs.length === 0) {
         tbody.innerHTML = `<tr><td colspan="4" class="text-center py-10 text-slate-400 text-xs">
@@ -2955,14 +6084,15 @@
       const rows = logs.slice(0, 50).map(log => {
         const color = Object.entries(actionColor).find(([k]) => log.action && log.action.includes(k));
         const cls = color ? color[1] : 'bg-slate-100 text-slate-600 border-slate-200';
-        const dateStr = log.date_th || (log.timestamp ? new Date(log.timestamp).toLocaleString('th-TH') : '-');
+        const dateStr = log.date_th || log.time || (log.timestamp ? new Date(log.timestamp).toLocaleString('th-TH') : '-');
+        const detailStr = log.detail || log.target || '-';
         return `<tr class="border-b border-slate-50 hover:bg-slate-50/60 transition">
           <td class="px-4 py-3 text-[11px] text-slate-500 whitespace-nowrap">${escapeHtml(dateStr)}</td>
           <td class="px-4 py-3 text-xs font-semibold text-slate-700">${escapeHtml(log.user || 'ระบบ')}</td>
           <td class="px-4 py-3">
             <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold border ${cls}">${escapeHtml(log.action || '-')}</span>
           </td>
-          <td class="px-4 py-3 text-xs text-slate-700 font-doc max-w-xs truncate" title="${escapeHtml(log.detail || '')}">${escapeHtml(log.detail || '-')}</td>
+          <td class="px-4 py-3 text-xs text-slate-700 font-doc max-w-xs truncate" title="${escapeHtml(detailStr)}">${escapeHtml(detailStr)}</td>
         </tr>`;
       }).join('');
       tbody.innerHTML = rows;
@@ -2988,12 +6118,18 @@
       renderSuperRecoveryView();
     }
 
-    function updateSuperRecoveryBadge() {
-      const trash = JSON.parse(localStorage.getItem('vayupak_trash_docs') || '[]');
+    let superTrashCache = [];
+
+    async function updateSuperRecoveryBadge() {
+      try {
+        superTrashCache = await window.vayupakFetchTrashApi();
+      } catch (e) {
+        superTrashCache = [];
+      }
       const navBadge = document.getElementById('badge-super-recovery-count');
       if (navBadge) {
-        navBadge.textContent = trash.length;
-        if (trash.length > 0) {
+        navBadge.textContent = superTrashCache.length;
+        if (superTrashCache.length > 0) {
           navBadge.className = 'bg-rose-500 text-white text-[11px] px-2 py-0.5 rounded-full font-bold animate-pulse';
         } else {
           navBadge.className = 'bg-slate-100 text-slate-600 text-[11px] px-2 py-0.5 rounded-full font-bold';
@@ -3001,14 +6137,14 @@
       }
     }
 
-    function renderSuperRecoveryView() {
+    async function renderSuperRecoveryView() {
       const tbody = document.getElementById('super-trash-table-body');
       const emptyBox = document.getElementById('super-trash-empty');
       const summaryText = document.getElementById('super-trash-table-summary');
       if (!tbody) return;
 
-      const trash = JSON.parse(localStorage.getItem('vayupak_trash_docs') || '[]');
-      updateSuperRecoveryBadge();
+      await updateSuperRecoveryBadge();
+      const trash = superTrashCache;
 
       // Update 4 KPI stats
       const statTotal = document.getElementById('stat-super-trash-total');
@@ -3118,78 +6254,122 @@
       tbody.innerHTML = html;
     }
 
-    function superRecoverDoc(id) {
-      let trash = JSON.parse(localStorage.getItem('vayupak_trash_docs') || '[]');
-      const idx = trash.findIndex(d => String(d.id) === String(id));
-      if (idx < 0) return;
-      const doc = { ...trash[idx] };
-      delete doc.deleted_at; delete doc.deleted_by;
-      let docs = JSON.parse(localStorage.getItem('vayupak_admin_docs') || '[]');
-      docs.unshift(doc);
-      localStorage.setItem('vayupak_admin_docs', JSON.stringify(docs));
-      trash.splice(idx, 1);
-      localStorage.setItem('vayupak_trash_docs', JSON.stringify(trash));
-      addAuditLog('กู้คืนเอกสารระบบ (Super Admin)', `กู้คืนเอกสาร: ${doc.title || '-'} (${doc.doc_no || doc.doc_number || '-'}) ของหน่วยงาน ${doc.department || '-'}`);
-      renderSuperRecoveryView();
-      loadDocsData();
-      showNotification(`กู้คืนเอกสาร "${doc.title || ''}" (${doc.department || ''}) กลับเข้าสู่ระบบสำเร็จแล้ว`, 'success');
+    async function superRecoverDoc(id) {
+      const doc = superTrashCache.find(d => String(d.id) === String(id));
+      if (!doc) return;
+      try {
+        await window.vayupakRestoreDocApi(id);
+        addAuditLog('กู้คืนเอกสารระบบ (Super Admin)', `กู้คืนเอกสาร: ${doc.title || '-'} (${doc.doc_no || doc.doc_number || '-'}) ของหน่วยงาน ${doc.department || '-'}`);
+        await renderSuperRecoveryView();
+        await renderMasterDocsTable();
+        showNotification(`กู้คืนเอกสาร "${doc.title || ''}" (${doc.department || ''}) กลับเข้าสู่ระบบสำเร็จแล้ว`, 'success');
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถกู้คืนเอกสารได้', 'error');
+      }
     }
 
-    function superPermanentDelete(id) {
-      let trash = JSON.parse(localStorage.getItem('vayupak_trash_docs') || '[]');
-      const idx = trash.findIndex(d => String(d.id) === String(id));
-      if (idx < 0) return;
-      const doc = trash[idx];
-      if (!confirm(`ยืนยันการลบเอกสาร "${doc.title || ''}" ออกจากระบบอย่างถาวร? การกระทำนี้ไม่สามารถย้อนกลับได้`)) return;
-      trash.splice(idx, 1);
-      localStorage.setItem('vayupak_trash_docs', JSON.stringify(trash));
-      addAuditLog('ลบเอกสารถาวร (Super Admin)', `${doc.title || '-'} (${doc.doc_no || doc.doc_number || '-'}) ของหน่วยงาน ${doc.department || '-'}`);
-      renderSuperRecoveryView();
-      showNotification('ลบเอกสารอย่างถาวรเรียบร้อยแล้ว', 'info');
+    async function superPermanentDelete(id) {
+      const doc = superTrashCache.find(d => String(d.id) === String(id));
+      if (!doc) return;
+      const confirmed = await window.vayupakConfirmDelete({
+        title: 'ยืนยันการลบเอกสารถาวร',
+        messageHtml: `ยืนยันการลบเอกสารเลขที่ <strong>${escapeHtml(doc.doc_no || doc.doc_number || '-')}</strong>: <br><span class="text-slate-700 italic">"${escapeHtml(doc.title || '')}"</span> ออกจากระบบอย่างถาวร?<br><span class="text-rose-600 font-medium">การกระทำนี้ไม่สามารถย้อนกลับได้</span>`,
+        confirmText: 'ยืนยันการลบถาวร'
+      });
+      if (!confirmed) return;
+      try {
+        await window.vayupakPermanentDeleteDocApi(id);
+        addAuditLog('ลบเอกสารถาวร (Super Admin)', `${doc.title || '-'} (${doc.doc_no || doc.doc_number || '-'}) ของหน่วยงาน ${doc.department || '-'}`);
+        await renderSuperRecoveryView();
+        showNotification('ลบเอกสารอย่างถาวรเรียบร้อยแล้ว', 'info');
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถลบเอกสารอย่างถาวรได้', 'error');
+      }
     }
 
-    function superRecoverAllDocs() {
-      let trash = JSON.parse(localStorage.getItem('vayupak_trash_docs') || '[]');
-      if (trash.length === 0) {
+    async function superRecoverAllDocs() {
+      if (superTrashCache.length === 0) {
         showNotification('ไม่มีเอกสารในถังขยะให้กู้คืน', 'warning');
         return;
       }
 
-      if (!confirm(`คุณต้องการกู้คืนเอกสารทั้งหมดจำนวน ${trash.length} รายการจากทุกหน่วยงานกลับสู่ระบบใช่หรือไม่?`)) return;
+      if (!confirm(`คุณต้องการกู้คืนเอกสารทั้งหมดจำนวน ${superTrashCache.length} รายการจากทุกหน่วยงานกลับสู่ระบบใช่หรือไม่?`)) return;
 
-      let docs = JSON.parse(localStorage.getItem('vayupak_admin_docs') || '[]');
-      const count = trash.length;
-      trash.forEach(doc => {
-        const recovered = { ...doc };
-        delete recovered.deleted_at;
-        delete recovered.deleted_by;
-        docs.unshift(recovered);
-      });
-
-      localStorage.setItem('vayupak_admin_docs', JSON.stringify(docs));
-      localStorage.setItem('vayupak_trash_docs', JSON.stringify([]));
-
-      addAuditLog('กู้คืนเอกสารทั้งหมด (Super Admin Bulk Recovery)', `กู้คืนเอกสารทั้งหมดจำนวน ${count} เรื่องจากทุกหน่วยงาน`);
-      renderSuperRecoveryView();
-      loadDocsData();
-      showNotification(`กู้คืนเอกสารทั้งหมด ${count} เรื่องกลับเข้าสู่ระบบเรียบร้อยแล้ว`, 'success');
+      const count = superTrashCache.length;
+      try {
+        for (const doc of superTrashCache) {
+          await window.vayupakRestoreDocApi(doc.id);
+        }
+        addAuditLog('กู้คืนเอกสารทั้งหมด (Super Admin Bulk Recovery)', `กู้คืนเอกสารทั้งหมดจำนวน ${count} เรื่องจากทุกหน่วยงาน`);
+        await renderSuperRecoveryView();
+        await renderMasterDocsTable();
+        showNotification(`กู้คืนเอกสารทั้งหมด ${count} เรื่องกลับเข้าสู่ระบบเรียบร้อยแล้ว`, 'success');
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถกู้คืนเอกสารทั้งหมดได้', 'error');
+      }
     }
 
-    function superEmptyTrashConfirm() {
-      let trash = JSON.parse(localStorage.getItem('vayupak_trash_docs') || '[]');
-      if (trash.length === 0) {
+    async function superEmptyTrashConfirm() {
+      if (superTrashCache.length === 0) {
         showNotification('ถังขยะว่างเปล่าอยู่แล้ว', 'info');
         return;
       }
 
-      if (!confirm(`คำเตือน: คุณต้องการลบเอกสารทั้งหมด ${trash.length} รายการในถังขยะอย่างถาวรใช่หรือไม่? การกระทำนี้จะไม่สามารถกู้คืนได้อีก`)) return;
+      const confirmed = await window.vayupakConfirmDelete({
+        title: 'ยืนยันการล้างถังขยะถาวร',
+        messageHtml: `คุณต้องการลบเอกสารทั้งหมด <strong>${superTrashCache.length} รายการ</strong> ในถังขยะอย่างถาวรใช่หรือไม่?<br><span class="text-rose-600 font-medium">การกระทำนี้จะไม่สามารถกู้คืนได้อีก</span>`,
+        confirmText: 'ยืนยันล้างถังขยะ'
+      });
+      if (!confirmed) return;
 
-      const count = trash.length;
-      localStorage.setItem('vayupak_trash_docs', JSON.stringify([]));
-      addAuditLog('ล้างถังขยะถาวร (Super Admin Empty Trash)', `ลบเอกสารออกจากถังขยะถาวรจำนวน ${count} เรื่อง`);
-      renderSuperRecoveryView();
-      showNotification(`ล้างถังขยะถาวรเรียบร้อยแล้ว (${count} รายการ)`, 'info');
+      const count = superTrashCache.length;
+      try {
+        for (const doc of superTrashCache) {
+          await window.vayupakPermanentDeleteDocApi(doc.id);
+        }
+        addAuditLog('ล้างถังขยะถาวร (Super Admin Empty Trash)', `ลบเอกสารออกจากถังขยะถาวรจำนวน ${count} เรื่อง`);
+        await renderSuperRecoveryView();
+        showNotification(`ล้างถังขยะถาวรเรียบร้อยแล้ว (${count} รายการ)`, 'info');
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถล้างถังขยะได้', 'error');
+      }
     }
+    async function loadPinDurationSetting() {
+      try {
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/settings/pin-duration`);
+        if (res.ok) {
+          const json = await res.json();
+          const input = document.getElementById('super-pin-duration-days');
+          if (input && json.pin_duration_days !== undefined) {
+            input.value = json.pin_duration_days;
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function savePinDurationSetting() {
+      const input = document.getElementById('super-pin-duration-days');
+      const days = parseInt(input?.value, 10);
+      if (!Number.isFinite(days) || days < 0 || days > 3650) {
+        showToast('กรุณาระบุจำนวนวันระหว่าง 0 - 3650', 'error');
+        return;
+      }
+      try {
+        const token = sessionStorage.getItem('vayupak_auth_token');
+        const res = await fetch(`${window.VAYUPAK_API_BASE}/settings/pin-duration`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ pin_duration_days: days })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถบันทึกการตั้งค่าได้');
+        showToast(days === 0 ? 'ตั้งค่าปักหมุดเป็นแบบไม่หมดอายุแล้ว' : `บันทึกระยะเวลาปักหมุดเป็น ${days} วันเรียบร้อยแล้ว`, 'success');
+      } catch (err) {
+        showToast(err.message || 'ไม่สามารถบันทึกการตั้งค่าได้', 'error');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadPinDurationSetting);
   </script>
 
     </div><!-- /#app-content -->

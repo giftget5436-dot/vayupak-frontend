@@ -1,0 +1,29 @@
+RewriteEngine On
+
+# Preserve Authorization header for PHP API proxy
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Route /vayupak/api/* to api-proxy.php (forwards to 127.0.0.1:3000)
+RewriteRule ^api(?:/.*)?$ api-proxy.php [QSA,L]
+
+# Allow larger PDF/DOCX uploads (matches 50MB backend limit)
+<IfModule mod_php.c>
+  php_value upload_max_filesize 64M
+  php_value post_max_size 64M
+</IfModule>
+
+
+Options -MultiViews
+
+RewriteEngine On
+RewriteBase /vayupak/
+
+# Redirect URL ที่มี .php ให้ไม่มี .php
+RewriteCond %{THE_REQUEST} \s/+vayupak/(.+)\.php(?:[\s?]) [NC]
+RewriteRule ^(.+)\.php$ /vayupak/$1 [R=302,L]
+
+# เรียกไฟล์ PHP จริงเมื่อไม่มีนามสกุล
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+)$ $1.php [END]

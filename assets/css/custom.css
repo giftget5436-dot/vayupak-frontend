@@ -1,21 +1,25 @@
-/* Modern Minimalist Blue, Sky Blue & White UI */
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Prompt:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
+/* Formal Royal Navy & Gold — Official Ministry of Finance e-Circular Portal */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Prompt:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap');
 
 :root {
-  --font-prompt: 'Prompt', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-doc: 'Sarabun', 'Prompt', sans-serif;
-  --font-en: 'Plus Jakarta Sans', sans-serif;
-  
-  --color-primary: #1d4ed8;
-  --color-primary-light: #2563eb;
-  --color-sky: #0ea5e9;
-  --color-sky-light: #e0f2fe;
+  --font-doc: 'Sarabun', 'Prompt', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-prompt: 'Sarabun', 'Prompt', sans-serif;
+  --font-en: 'Plus Jakarta Sans', 'Sarabun', sans-serif;
+
+  --navy-950: #0e2a59;
+  --navy-900: #13397a;
+  --navy-800: #1a4999;
+  --navy-700: #2357b0;
+  --gold-600: #a67c24;
+  --gold-500: #c5983b;
+  --gold-400: #dfb75e;
+  --gold-100: #fbf6e8;
 }
 
 body {
-  font-family: var(--font-prompt);
-  background-color: #f8fafc;
-  color: #0f172a;
+  font-family: var(--font-doc);
+  background-color: #f3f5f9;
+  color: #111827;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -23,127 +27,118 @@ body {
 .font-doc { font-family: var(--font-doc); }
 .font-en { font-family: var(--font-en); }
 
-/* Ambient Light Canvas: White with soft Sky Blue radial warmth */
+/* Balanced Clean Canvas: Soft Neutral Cool Paper Tone */
 .bg-clean-canvas {
-  background-color: #f8fafc;
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(224, 242, 254, 0.6) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(219, 234, 254, 0.45) 0px, transparent 45%),
-    radial-gradient(at 50% 100%, rgba(241, 245, 249, 0.8) 0px, transparent 60%);
-  background-attachment: fixed;
+  background-color: #f3f5f9;
 }
 
-/* Subtle Header Grid */
-.bg-grid-subtle {
-  background-size: 24px 24px;
-  background-image: 
-    linear-gradient(to right, rgba(226, 232, 240, 0.5) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(226, 232, 240, 0.5) 1px, transparent 1px);
+/* Dark Formal Royal Navy Masthead */
+.formal-masthead {
+  background: linear-gradient(180deg, #0a1c42 0%, #0f295c 100%);
+  border-bottom: 3px solid #c5983b;
 }
 
-/* Glass Header */
+/* Crisp White Surface Header */
 .glass-header {
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-bottom: 1px solid #d6dde8;
 }
 
-/* Category Tabs (Soft Pastel Sky Blue) */
+/* Formal Category Tabs (Official Bottom Gold-Bar Underline) */
 .importance-tab {
   position: relative;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  color: #334155;
-  font-weight: 500;
-  padding: 10px 18px;
+  transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+  color: #475569;
+  font-weight: 600;
+  padding: 11px 16px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-  border-radius: 12px;
-  border: 1px solid transparent;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
   cursor: pointer;
 }
 
 .importance-tab:hover {
-  color: #0369a1;
-  background-color: rgba(255, 255, 255, 0.75);
+  color: #153c7d;
+  background-color: #f7f9fd;
 }
 
 .importance-tab.active {
-  color: #1d4ed8;
+  color: #153c7d;
   font-weight: 700;
-  background-color: #ffffff;
-  border-color: #bae6fd;
-  box-shadow: 0 3px 10px -2px rgba(14, 165, 233, 0.18), 0 1px 3px rgba(0, 0, 0, 0.04);
+  background-color: #f4f7fc;
+  border-bottom-color: #1a4999;
 }
 
 .importance-tab .counter-chip {
-  transition: all 0.2s ease;
-  background-color: rgba(255, 255, 255, 0.8);
-  color: #0284c7;
+  transition: all 0.18s ease;
+  background-color: #eef3fa;
+  color: #153c7d;
+  font-family: var(--font-en);
   font-size: 11px;
   font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 9999px;
-  border: 1px solid #e0f2fe;
+  padding: 1px 7px;
+  border-radius: 4px;
+  border: 1px solid #d5e1f2;
 }
 
 .importance-tab.active .counter-chip {
-  background-color: #e0f2fe;
-  color: #0369a1;
-  border-color: #bae6fd;
-  font-weight: 700;
+  background-color: #1a4999;
+  color: #ffffff;
+  border-color: #1a4999;
 }
 
-/* Modern Document Card: White Surface, Soft Sky Blue border on hover */
+/* Formal Document Row Card: Calm, Clean Paper with Balanced Royal Blue Accent */
 .doc-card-modern {
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
   background: #ffffff;
   border: 1px solid #e2e8f0;
+  border-left: 3px solid #c5d6f0;
 }
 
 .doc-card-modern:hover {
-  border-color: #38bdf8;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 25px -4px rgba(14, 165, 233, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.03);
+  border-color: #b6cbe9;
+  border-left-color: #1a4999;
+  background-color: #ffffff;
+  box-shadow: 0 6px 18px -6px rgba(19, 57, 122, 0.1);
 }
 
 /* Star Bookmark Button */
 .star-btn {
-  transition: transform 0.2s ease, color 0.2s ease;
+  transition: transform 0.16s ease, color 0.16s ease;
 }
 .star-btn:hover {
-  transform: scale(1.2);
+  transform: scale(1.12);
 }
 .star-btn.starred {
-  color: #f59e0b;
-  filter: drop-shadow(0 2px 4px rgba(245, 158, 11, 0.3));
+  color: #b88a2e;
 }
 
-/* Urgency Badges */
+/* Formal Urgency Badges */
 .badge-urgent-highest {
-  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
-  color: #dc2626;
-  border: 1px solid #fca5a5;
+  background-color: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #f87171;
 }
 
 .badge-urgent-high {
-  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
-  color: #ea580c;
-  border: 1px solid #fdba74;
+  background-color: #fff7ed;
+  color: #9a3412;
+  border: 1px solid #fb923c;
 }
 
 .badge-urgent-medium {
-  background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%);
-  color: #ca8a04;
-  border: 1px solid #fde047;
+  background-color: #fefce8;
+  color: #854d0e;
+  border: 1px solid #eab308;
 }
 
 .badge-normal {
   background-color: #f8fafc;
-  color: #64748b;
-  border: 1px solid #e2e8f0;
+  color: #475569;
+  border: 1px solid #cbd5e1;
 }
 
 /* Custom Scrollbar */
@@ -152,21 +147,21 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #eef2f7;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 999px;
+  background: #94a3b8;
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #64748b;
 }
 
 /* Modal Backdrop */
 .modal-backdrop {
-  background-color: rgba(15, 23, 42, 0.45);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: rgba(7, 20, 44, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 /* Accessibility font resizing (ปกติ: 16px, ใหญ่: 20px, ใหญ่มาก: 24px) */
@@ -194,8 +189,8 @@ body.font-size-xl {
 
 /* Font size active button */
 .font-size-btn.active {
-  background-color: #ffffff;
-  color: #1e3a8a;
+  background-color: #e2be69;
+  color: #0e2a59;
   font-weight: 700;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
 }
