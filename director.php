@@ -6,7 +6,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ระบบจัดการหนังสือเวียนสำนักงานปลัดกระทรวงการคลัง และสำนักงานรัฐมนตรี</title>
+  <title>ผอ.ส่วน | ระบบจัดการหนังสือเวียน สป.กค.</title>
   <link rel="icon" type="image/webp" href="img/Ministry.webp">
   <script src="assets/js/auth-guard.js?v=20261218c" data-portal="director"></script>
   <script src="assets/js/structure-manager.js?v=20261215a"></script>
