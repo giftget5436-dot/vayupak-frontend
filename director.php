@@ -1361,6 +1361,24 @@
                     }
                   }
                 }
+                function syncChannelAvailabilityForCategory(catName) {
+                  const list = (typeof allCategories !== 'undefined' && Array.isArray(allCategories))
+                    ? allCategories
+                    : (typeof superCatsCache !== 'undefined' && Array.isArray(superCatsCache) ? superCatsCache : []);
+                  const found = list.find(x => String(x.name || '').trim() === String(catName || '').trim());
+                  const allowVayupak = !found || found.show_vayupak !== false;
+                  const btnBoth = document.getElementById('ch-btn-both');
+                  const btnVay = document.getElementById('ch-btn-vayupak');
+                  [btnBoth, btnVay].forEach(btn => {
+                    if (!btn) return;
+                    btn.disabled = !allowVayupak;
+                    btn.classList.toggle('opacity-40', !allowVayupak);
+                    btn.classList.toggle('cursor-not-allowed', !allowVayupak);
+                    btn.title = allowVayupak ? '' : 'หมวดหมู่นี้ไม่ได้เปิดแสดงบนหน้า vayupak.net';
+                  });
+                  if (!allowVayupak) setPublishChannel('sp_only');
+                }
+                document.getElementById('form-full-category')?.addEventListener('change', (e) => syncChannelAvailabilityForCategory(e.target.value));
               </script>
 
               <p class="text-[11px] text-slate-500">
