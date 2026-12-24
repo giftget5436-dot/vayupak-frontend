@@ -1161,7 +1161,8 @@
                     ? allCategories
                     : (typeof superCatsCache !== 'undefined' && Array.isArray(superCatsCache) ? superCatsCache : []);
                   const found = list.find(x => String(x.name || '').trim() === String(catName || '').trim());
-                  const allowVayupak = !found || found.show_vayupak !== false;
+                  const spOnlyCats = new Set(['แต่งตั้งคณะกรรมการ', 'ฝึกอบรม/สัมมนา', 'หนังสือเวียนทั่วไป']);
+                  const allowVayupak = !spOnlyCats.has(String(catName || '').trim()) && (!found || found.show_vayupak !== false);
                   const btnBoth = document.getElementById('ch-btn-both');
                   const btnVay = document.getElementById('ch-btn-vayupak');
                   [btnBoth, btnVay].forEach(btn => {
