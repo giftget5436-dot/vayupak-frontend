@@ -1538,31 +1538,62 @@
 
               </div>
 
-              <!-- Option เสริม: เผยแพร่เอกสารที่หน้า vayupak.net (circular.php) ด้วยหรือไม่ -->
-              <label id="scope-card-vayupak" class="mt-2 flex items-center justify-between gap-3 p-3.5 bg-white border-2 border-slate-200 rounded-2xl cursor-pointer hover:border-emerald-400 transition shadow-2xs">
-                <div class="flex items-start gap-3 min-w-0">
-                  <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <i class="fa-solid fa-globe text-sm"></i>
-                  </div>
-                  <div class="space-y-1 min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span class="font-bold text-slate-900 text-xs sm:text-sm">เผยแพร่เอกสารนี้ที่หน้า vayupak.net ด้วย</span>
-                      <span id="scope-badge-vayupak" class="inline-flex items-center gap-1 text-[10px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md font-medium border border-slate-200">
-                        <i class="fa-solid fa-building text-[9px]"></i> เฉพาะหน้า สป.กค. เท่านั้น
-                      </span>
-                    </div>
-                    <p class="text-[11px] text-slate-600 leading-relaxed">
-                      เปิดสวิตช์นี้หากต้องการให้เอกสารแสดงบนหน้า <strong class="text-emerald-800">หนังสือเวียน (vayupak.net)</strong> สำหรับหน่วยงานภายนอกด้วย (หากปิดไว้จะแสดงเฉพาะหน้า สป.กค. เท่านั้น)
-                    </p>
-                  </div>
+              <!-- เลือกช่องทางเว็บไซต์ที่เผยแพร่แบบเข้าใจง่าย 3 ตัวเลือก -->
+              <div class="pt-2 border-t border-sky-100 space-y-2">
+                <div class="text-xs font-semibold text-slate-700">ช่องทางเว็บไซต์ที่ต้องการเผยแพร่</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <button type="button" onclick="setPublishChannel('sp_only')" id="ch-btn-sp" class="p-3 rounded-xl border-2 border-royal-600 bg-sky-50 text-left transition shadow-2xs">
+                    <div class="font-bold text-xs text-slate-900 flex items-center gap-1.5"><i class="fa-solid fa-building text-royal-600"></i><span>เฉพาะหน้า สป.กค.</span></div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">แสดงใน สป.กค. เท่านั้น</div>
+                  </button>
+                  <button type="button" onclick="setPublishChannel('both_sites')" id="ch-btn-both" class="p-3 rounded-xl border-2 border-slate-200 bg-white hover:border-emerald-400 text-left transition">
+                    <div class="font-bold text-xs text-slate-900 flex items-center gap-1.5"><i class="fa-solid fa-globe text-emerald-600"></i><span>ทั้ง 2 เว็บไซต์</span></div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">สป.กค. + vayupak.net</div>
+                  </button>
+                  <button type="button" onclick="setPublishChannel('vayupak_only')" id="ch-btn-vayupak" class="p-3 rounded-xl border-2 border-slate-200 bg-white hover:border-teal-400 text-left transition">
+                    <div class="font-bold text-xs text-slate-900 flex items-center gap-1.5"><i class="fa-solid fa-share-from-square text-teal-600"></i><span>เฉพาะ vayupak.net</span></div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">ไม่แสดงบนหน้า สป.กค.</div>
+                  </button>
                 </div>
-                <div class="flex-shrink-0">
-                  <input type="checkbox" id="form-full-publish-vayupak" onchange="vayupakSyncVayupakCard()" class="sr-only switch-checkbox">
-                  <div class="w-10 h-6 bg-slate-300 rounded-full transition relative switch-label">
-                    <div class="w-4 h-4 bg-white rounded-full absolute top-1 left-1 transition switch-dot shadow-sm"></div>
-                  </div>
-                </div>
-              </label>
+                <input type="checkbox" id="form-full-publish-vayupak" class="hidden">
+                <input type="checkbox" id="form-full-vayupak-only-page" class="hidden">
+              </div>
+              <script>
+                function setPublishChannel(mode) {
+                  const pv = document.getElementById('form-full-publish-vayupak');
+                  const vo = document.getElementById('form-full-vayupak-only-page');
+                  const b = document.getElementById('scope-radio-both');
+                  const c = document.getElementById('scope-radio-category-only');
+                  const cb = document.getElementById('scope-card-both');
+                  const cc = document.getElementById('scope-card-category-only');
+                  const btns = {
+                    sp_only: document.getElementById('ch-btn-sp'),
+                    both_sites: document.getElementById('ch-btn-both'),
+                    vayupak_only: document.getElementById('ch-btn-vayupak')
+                  };
+                  Object.entries(btns).forEach(([k, el]) => {
+                    if (!el) return;
+                    el.className = k === mode
+                      ? 'p-3 rounded-xl border-2 border-royal-600 bg-sky-50 text-left transition shadow-2xs'
+                      : 'p-3 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 text-left transition';
+                  });
+                  if (pv) pv.checked = (mode === 'both_sites' || mode === 'vayupak_only');
+                  if (vo) vo.checked = (mode === 'vayupak_only');
+                  if (mode === 'vayupak_only') {
+                    if (b) b.checked = false;
+                    if (c) c.checked = false;
+                    cb?.classList.add('opacity-50', 'pointer-events-none');
+                    cc?.classList.add('opacity-50', 'pointer-events-none');
+                  } else {
+                    cb?.classList.remove('opacity-50', 'pointer-events-none');
+                    cc?.classList.remove('opacity-50', 'pointer-events-none');
+                    if (b && c && !b.checked && !c.checked) {
+                      b.checked = true;
+                      if (typeof handleScopeChange === 'function') handleScopeChange('both');
+                    }
+                  }
+                }
+              </script>
 
               <p class="text-[11px] text-slate-500">
                 💡 เมื่อผู้ใช้งานเลือกหมวดหมู่แล้ว สามารถเลือกว่าต้องการให้แสดงเฉพาะในหมวดที่เลือก หรือแสดงทั้งในหมวดที่เลือกและหน้าหนังสือเวียนทั้งหมด
@@ -4539,7 +4570,8 @@
         document.getElementById('form-full-title').value = doc.title || '';
         document.getElementById('form-full-desc').value = doc.description || '';
         document.getElementById('form-full-note').value = doc.note || '';
-        document.getElementById('form-full-lang').value = doc.language || 'แสดงทั้งหมด';
+        const rawLang = String(doc.language || doc.lang || '').trim().toLowerCase();
+        document.getElementById('form-full-lang').value = (rawLang === 'th' || rawLang === 'ภาษาไทย') ? 'ภาษาไทย' : (rawLang === 'en' || rawLang === 'english') ? 'English' : 'แสดงทั้งหมด';
 
         const rawDocNo = doc.doc_no || '';
         const parsedFromNo = parseLetterDateFromDocNo(rawDocNo);
