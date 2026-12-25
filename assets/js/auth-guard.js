@@ -240,10 +240,15 @@
     const wrapper = document.createElement('div');
     wrapper.className = 'relative vayupak-dept-combobox';
     wrapper.innerHTML = `
-      <div class="relative flex items-center">
-        <input type="text" autocomplete="off" placeholder="พิมพ์ค้นหา หรือพิมพ์เพิ่มหน่วยงานใหม่..." class="vayupak-dept-input w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition">
-        <button type="button" tabindex="-1" class="vayupak-dept-toggle absolute right-2 text-slate-400 hover:text-slate-600 p-1" title="แสดงรายการหน่วยงาน">
-          <i class="fa-solid fa-chevron-down text-[10px]"></i>
+      <div class="flex items-center gap-1.5">
+        <div class="relative flex items-center flex-1 min-w-0">
+          <input type="text" autocomplete="off" placeholder="พิมพ์ค้นหา หรือพิมพ์เพิ่มหน่วยงานใหม่..." class="vayupak-dept-input w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition">
+          <button type="button" tabindex="-1" class="vayupak-dept-toggle absolute right-2 text-slate-400 hover:text-slate-600 p-1" title="แสดงรายการหน่วยงาน">
+            <i class="fa-solid fa-chevron-down text-[10px]"></i>
+          </button>
+        </div>
+        <button type="button" class="vayupak-dept-add-btn px-2.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition shrink-0" title="เพิ่มหน่วยงานเจ้าของเรื่องใหม่">
+          <i class="fa-solid fa-plus"></i>
         </button>
       </div>
       <div class="vayupak-dept-list hidden absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-[9999] py-1 text-xs"></div>
@@ -252,11 +257,311 @@
 
     const inputEl = wrapper.querySelector('.vayupak-dept-input');
     const toggleBtn = wrapper.querySelector('.vayupak-dept-toggle');
+    const addBtnInline = wrapper.querySelector('.vayupak-dept-add-btn');
+    const minInpEl = document.getElementById('form-full-ministry');
+    if (minInpEl && minInpEl.closest('.space-y-2\\.5, .space-y-2, div')?.parentNode && !document.getElementById('vayupak-ai-lookup-box')) {
+      const box = document.createElement('div');
+      box.id = 'vayupak-ai-lookup-box';
+      box.className = 'p-2.5 bg-violet-50/70 border border-violet-200 rounded-xl space-y-1.5 mb-2';
+      box.innerHTML = `
+        <label class="block text-[11px] font-semibold text-violet-800 flex items-center gap-1">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+          <span>ค้นหาสังกัด (กระทรวง / กรม) ด้วย AI</span>
+        </label>
+        <div class="flex items-center gap-1.5">
+          <input type="text" id="vayupak-ai-query-input" placeholder="พิมพ์ชื่อหน่วยงาน เช่น มหาจุฬาลงกรณราชวิทยาลัย..." class="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-violet-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-violet-500">
+          <button type="button" id="vayupak-ai-query-btn" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition shrink-0 cursor-pointer">ค้นหา</button>
+        </div>
+        <div id="vayupak-ai-query-result" class="hidden text-[11px] text-violet-900 bg-white border border-violet-200 rounded-lg px-2.5 py-1.5"></div>
+      `;
+      const minBlock = minInpEl.closest('div')?.parentNode?.parentNode;
+      if (minBlock && minBlock.parentNode) {
+        minBlock.parentNode.insertBefore(box, minBlock);
+      }
+      const qInp = box.querySelector('#vayupak-ai-query-input');
+      const qBtn = box.querySelector('#vayupak-ai-query-btn');
+      const qRes = box.querySelector('#vayupak-ai-query-result');
+      const SP_DIVISIONS = new Set([
+        'ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร', 'สำนักบริหารทรัพยากรบุคคล',
+        'สำนักบริหารกลาง', 'สำนักนโยบายและยุทธศาสตร์', 'สำนักตรวจสอบและประเมินผล',
+        'กลุ่มกฎหมาย', 'กลุ่มตรวจสอบภายใน', 'กลุ่มพัฒนาระบบบริหาร', 'กลุ่มสารนิเทศการคลัง',
+        'ศูนย์ปฏิบัติการต่อต้านการทุจริต', 'ส่วนตรวจสอบภายในระดับกระทรวง',
+        'กลุ่มพัฒนาบุคคล สป. กค.', 'สตก.'
+      ]);
+      const applyDeptToCombobox = (deptVal) => {
+        if (!deptVal) return;
+        const cleanDept = String(deptVal).trim();
+        if (!Array.from(selectEl.options).some(o => o.value === cleanDept)) {
+          const opt = document.createElement('option');
+          opt.value = cleanDept;
+          opt.textContent = cleanDept;
+          selectEl.appendChild(opt);
+        }
+        selectEl.value = cleanDept;
+        selectEl.dataset.prevValue = cleanDept;
+        inputEl.value = cleanDept;
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+
+      const findBestLocalDept = (query) => {
+        if (!window.VAYUPAK_MINISTRY_DEPT_MAP) return null;
+        const qClean = String(query || '').replace(/\s+/g, '').trim();
+        if (qClean.length < 4) return null;
+        let best = null;
+        let bestScore = 0;
+        const bigrams = (s) => {
+          const set = new Set();
+          for (let i = 0; i < s.length - 1; i++) set.add(s.slice(i, i + 2));
+          return set;
+        };
+        const qBi = bigrams(qClean);
+        for (const [ministry, deptSet] of Object.entries(window.VAYUPAK_MINISTRY_DEPT_MAP)) {
+          for (const dept of deptSet) {
+            const dClean = dept.replace(/\s+/g, '');
+            if (dClean.includes(qClean) || qClean.includes(dClean)) {
+              return { ministry, dept };
+            }
+            const dBi = bigrams(dClean);
+            let inter = 0;
+            qBi.forEach(b => { if (dBi.has(b)) inter++; });
+            const dice = (2 * inter) / (qBi.size + dBi.size || 1);
+            const contain = inter / (qBi.size || 1);
+            const score = Math.max(dice, contain * 0.9);
+            if (score > bestScore) {
+              bestScore = score;
+              best = { ministry, dept };
+            }
+          }
+        }
+        return bestScore >= 0.55 ? best : null;
+      };
+
+      qBtn.addEventListener('click', async () => {
+        const q = String(qInp.value || '').trim();
+        if (!q) return qInp.focus();
+        const sysMin = window.vayupakGetMinistryForDept ? window.vayupakGetMinistryForDept(q) : 'หน่วยงานอิสระ / อื่นๆ';
+        if (sysMin && sysMin !== 'หน่วยงานอิสระ / อื่นๆ') {
+          minInpEl.value = sysMin;
+          applyDeptToCombobox(q);
+          const sysDept = SP_DIVISIONS.has(q) ? `สำนักงานปลัดกระทรวงการคลัง › ${q}` : q;
+          qRes.innerHTML = `<strong>กระทรวง:</strong> ${sysMin} &nbsp;|&nbsp; <strong>กรม:</strong> ${sysDept} <span class="text-[10px] text-emerald-700">(จากข้อมูลในระบบ)</span>`;
+          qRes.classList.remove('hidden');
+          return;
+        }
+        const fuzzyMatch = findBestLocalDept(q);
+        if (fuzzyMatch) {
+          minInpEl.value = fuzzyMatch.ministry;
+          applyDeptToCombobox(fuzzyMatch.dept);
+          const sysDept = SP_DIVISIONS.has(fuzzyMatch.dept) ? `สำนักงานปลัดกระทรวงการคลัง › ${fuzzyMatch.dept}` : fuzzyMatch.dept;
+          qRes.innerHTML = `<strong>กระทรวง:</strong> ${fuzzyMatch.ministry} &nbsp;|&nbsp; <strong>กรม:</strong> ${sysDept} <span class="text-[10px] text-emerald-700">(จากข้อมูลในระบบ)</span>`;
+          qRes.classList.remove('hidden');
+          return;
+        }
+        const orig = qBtn.textContent;
+        qBtn.disabled = true;
+        qBtn.textContent = 'กำลังค้น...';
+        try {
+          const res = await fetch(`${API_BASE_URL}/ai/resolve-ministry`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: q })
+          });
+          const json = await res.json().catch(() => ({}));
+          const minName = String(json?.data?.ministry || '').trim();
+          const deptName = String(json?.data?.department || '').trim();
+          if (minName) {
+            minInpEl.value = minName;
+            if (deptName) applyDeptToCombobox(deptName);
+            qRes.innerHTML = `<strong>กระทรวง:</strong> ${minName}${deptName ? ` &nbsp;|&nbsp; <strong>กรม:</strong> ${deptName}` : ''}`;
+            qRes.classList.remove('hidden');
+          } else {
+            qRes.textContent = 'ไม่พบข้อมูลสังกัดจาก AI';
+            qRes.classList.remove('hidden');
+          }
+        } catch (_) {
+          qRes.textContent = 'เชื่อมต่อ AI ไม่สำเร็จ';
+          qRes.classList.remove('hidden');
+        } finally {
+          qBtn.disabled = false;
+          qBtn.textContent = orig;
+        }
+      });
+    }
     const listEl = wrapper.querySelector('.vayupak-dept-list');
 
-    const getOptions = () => Array.from(selectEl.options)
-      .filter(o => o.value && o.value !== '__ADD_NEW_DEPT__')
-      .map(o => ({ value: o.value, label: (o.textContent || o.value).trim() }));
+    const MINISTRY_DEPT_MAP = {
+      'กระทรวงการคลัง': new Set([
+        'กระทรวงการคลัง', 'สำนักงานปลัดกระทรวงการคลัง', 'สำนักงานรัฐมนตรี',
+        'กรมธนารักษ์', 'กรมบัญชีกลาง', 'กรมบัญชีกลาง กระทรวงการคลัง',
+        'กรมศุลกากร', 'กรมสรรพสามิต', 'กรมสรรพากร',
+        'สำนักงานคณะกรรมการนโยบายรัฐวิสาหกิจ', 'สำนักงานบริหารหนี้สาธารณะ', 'สำนักงานเศรษฐกิจการคลัง',
+        'กลุ่มกฎหมาย', 'กลุ่มตรวจสอบภายใน', 'กลุ่มพัฒนาระบบบริหาร', 'กลุ่มสารนิเทศการคลัง',
+        'ศูนย์ปฏิบัติการต่อต้านการทุจริต', 'ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร',
+        'สำนักตรวจสอบและประเมินผล', 'สำนักนโยบายและยุทธศาสตร์', 'สำนักบริหารกลาง',
+        'สำนักบริหารทรัพยากรบุคคล', 'ส่วนตรวจสอบภายในระดับกระทรวง',
+        'กลุ่มพัฒนาบุคคล สป. กค.', 'สตก.', 'กองทุนเงินให้กู้ยืมเพื่อการศึกษา (กยศ.)',
+        'ธนาคารกรุงไทย', 'ธนาคารออมสิน', 'ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร', 'ธนาคารอาคารสงเคราะห์',
+        'ธนาคารเพื่อการส่งออกและนำเข้า', 'ธนาคารพัฒนาวิสาหกิจขนาดกลางและขนาดย่อมแห่งประเทศไทย',
+        'ธนาคารอิสลามแห่งประเทศไทย', 'บรรษัทประกันสินเชื่ออุตสาหกรรมขนาดย่อม (บสย.)',
+        'สำนักงานสลากกินแบ่งรัฐบาล', 'บริษัท ธนารักษ์พัฒนาสินทรัพย์ จำกัด',
+        'องค์การสุรา', 'การยาสูบแห่งประเทศไทย', 'โรงงานไพ่',
+        'ธนาคารแห่งประเทศไทย', 'สำนักงานคณะกรรมการกำกับหลักทรัพย์และตลาดหลักทรัพย์',
+        'สำนักงานคณะกรรมการกำกับและส่งเสริมการประกอบธุรกิจประกันภัย',
+        'สถาบันคุ้มครองเงินฝาก', 'มูลนิธิสถาบันวิจัยนโยบายเศรษฐกิจการคลัง',
+        'กองทุนบำเหน็จบำนาญข้าราชการ', 'สำนักงานความร่วมมือพัฒนาเศรษฐกิจกับประเทศเพื่อนบ้าน (องค์การมหาชน)',
+        'กองทุนการออมแห่งชาติ'
+      ]),
+      'สำนักนายกรัฐมนตรี': new Set([
+        'สำนักนายกรัฐมนตรี', 'สำนักงานปลัดสำนักนายกรัฐมนตรี', 'สำนักเลขาธิการนายกรัฐมนตรี',
+        'สำนักเลขาธิการคณะรัฐมนตรี', 'สำนักงานเลขาธิการคณะรัฐมนตรี', 'สำนักงบประมาณ',
+        'สำนักงานสภาความมั่นคงแห่งชาติ', 'สำนักงานคณะกรรมการกฤษฎีกา',
+        'สำนักงาน ก.พ', 'สำนักงาน ก.พ.', 'สำนักงาน ก.พ.ร.',
+        'สำนักงานสภาพัฒนาการเศรษฐกิจและสังคมแห่งชาติ', 'สำนักงานคณะกรรมการส่งเสริมการลงทุน',
+        'สำนักงานทรัพยากรน้ำแห่งชาติ', 'สำนักงานขับเคลื่อนการปฏิรูปประเทศ ยุทธศาสตร์ชาติ และการสร้างความสามัคคีปรองดอง',
+        'กรมประชาสัมพันธ์', 'กรมสรรพาวุธทหารบก', 'สำนักงานคณะกรรมการคุ้มครองผู้บริโภค', 'คสช(คตร)'
+      ]),
+      'กระทรวงกลาโหม': new Set([
+        'กระทรวงกลาโหม', 'สำนักงานรัฐมนตรี กระทรวงกลาโหม', 'สำนักงานปลัดกระทรวงกลาโหม',
+        'กรมราชองครักษ์', 'กองทัพไทย', 'กองบัญชาการกองทัพไทย',
+        'กองทัพบก', 'กองทัพเรือ', 'กองทัพอากาศ', 'สถาบันเทคโนโลยีป้องกันประเทศ'
+      ]),
+      'กระทรวงการต่างประเทศ': new Set([
+        'กระทรวงการต่างประเทศ', 'สำนักงานรัฐมนตรี กระทรวงการต่างประเทศ', 'สำนักงานปลัดกระทรวงการต่างประเทศ',
+        'กรมการกงสุล', 'กรมพิธีการทูต', 'กรมยุโรป', 'กรมเศรษฐกิจระหว่างประเทศ',
+        'กรมสนธิสัญญาและกฎหมาย', 'กรมสารนิเทศ', 'กรมองค์การระหว่างประเทศ',
+        'กรมเอเชียตะวันออก', 'กรมเอเชียใต้ ตะวันออกกลางและแอฟริกา',
+        'กรมอเมริกาและแปซิฟิกใต้', 'กรมอาเซียน', 'กรมความร่วมมือระหว่างประเทศ'
+      ]),
+      'กระทรวงการท่องเที่ยวและกีฬา': new Set([
+        'กระทรวงการท่องเที่ยวและกีฬา', 'สำนักงานรัฐมนตรี กระทรวงการท่องเที่ยวและกีฬา',
+        'สำนักงานปลัดกระทรวงการท่องเที่ยวและกีฬา', 'กรมพลศึกษา', 'กรมการท่องเที่ยว'
+      ]),
+      'กระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์': new Set([
+        'กระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์', 'สำนักงานรัฐมนตรี กระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์',
+        'สำนักงานปลัดกระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์',
+        'กรมกิจการเด็กและเยาวชน', 'กรมกิจการผู้สูงอายุ', 'กรมกิจการสตรีและสถาบันครอบครัว',
+        'กรมพัฒนาสังคมและสวัสดิการ', 'กรมส่งเสริมและพัฒนาคุณภาพชีวิตคนพิการ'
+      ]),
+      'กระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม': new Set([
+        'กระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม',
+        'สำนักงานรัฐมนตรี กระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม',
+        'สำนักงานปลัดกระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม',
+        'กรมวิทยาศาสตร์บริการ', 'สำนักงานการวิจัยแห่งชาติ', 'สำนักงานปรมาณูเพื่อสันติ',
+        'สำนักงานสภานโยบายการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรมแห่งชาติ'
+      ]),
+      'กระทรวงเกษตรและสหกรณ์': new Set([
+        'กระทรวงเกษตรและสหกรณ์', 'สำนักงานรัฐมนตรี กระทรวงเกษตรและสหกรณ์',
+        'สำนักงานปลัดกระทรวงเกษตรและสหกรณ์', 'กรมชลประทาน', 'กรมตรวจบัญชีสหกรณ์',
+        'กรมประมง', 'กรมปศุสัตว์', 'กรมพัฒนาที่ดิน', 'กรมวิชาการเกษตร',
+        'กรมส่งเสริมการเกษตร', 'กรมส่งเสริมสหกรณ์', 'กรมหม่อนไหม', 'กรมการข้าว',
+        'กรมฝนหลวงและการบินเกษตร', 'สำนักงานการปฏิรูปที่ดินเพื่อเกษตรกรรม',
+        'สำนักงานมาตรฐานสินค้าเกษตรและอาหารแห่งชาติ', 'สำนักงานเศรษฐกิจการเกษตร'
+      ]),
+      'กระทรวงคมนาคม': new Set([
+        'กระทรวงคมนาคม', 'สำนักงานรัฐมนตรี กระทรวงคมนาคม', 'สำนักงานปลัดกระทรวงคมนาคม',
+        'กรมเจ้าท่า', 'กรมการขนส่งทางบก', 'กรมท่าอากาศยาน',
+        'กรมทางหลวง', 'กรมทางหลวงชนบท', 'กรมการขนส่งทางราง',
+        'สำนักงานนโยบายและแผนการขนส่งและจราจร'
+      ]),
+      'กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม': new Set([
+        'กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม', 'สำนักงานรัฐมนตรี กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม',
+        'สำนักงานปลัดกระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม',
+        'กรมอุตุนิยมวิทยา', 'สำนักงานสถิติแห่งชาติ', 'สำนักงานคณะกรรมการดิจิทัลเพื่อเศรษฐกิจและสังคมแห่งชาติ'
+      ]),
+      'กระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม': new Set([
+        'กระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม', 'สำนักงานรัฐมนตรี กระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม',
+        'สำนักงานปลัดกระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม',
+        'กรมควบคุมมลพิษ', 'กรมทรัพยากรทางทะเลและชายฝั่ง', 'กรมทรัพยากรธรณี',
+        'กรมทรัพยากรน้ำ', 'กรมทรัพยากรน้ำบาดาล', 'กรมป่าไม้',
+        'กรมอุทยานแห่งชาติ สัตว์ป่า และพันธุ์พืช', 'กรมการเปลี่ยนแปลงสภาพภูมิอากาศและสิ่งแวดล้อม',
+        'สำนักงานนโยบายและแผนทรัพยากรธรรมชาติและสิ่งแวดล้อม'
+      ]),
+      'กระทรวงพลังงาน': new Set([
+        'กระทรวงพลังงาน', 'สำนักงานรัฐมนตรี กระทรวงพลังงาน', 'สำนักงานปลัดกระทรวงพลังงาน',
+        'กรมเชื้อเพลิงธรรมชาติ', 'กรมธุรกิจพลังงาน', 'กรมพัฒนาพลังงานทดแทนและอนุรักษ์พลังงาน',
+        'สำนักงานนโยบายและแผนพลังงาน'
+      ]),
+      'กระทรวงพาณิชย์': new Set([
+        'กระทรวงพาณิชย์', 'สำนักงานรัฐมนตรี กระทรวงพาณิชย์', 'สำนักงานปลัดกระทรวงพาณิชย์',
+        'กรมการค้าต่างประเทศ', 'กรมการค้าภายใน', 'กรมเจรจาการค้าระหว่างประเทศ',
+        'กรมทรัพย์สินทางปัญญา', 'กรมพัฒนาธุรกิจการค้า', 'กรมส่งเสริมการค้าระหว่างประเทศ',
+        'สำนักงานนโยบายและยุทธศาสตร์การค้า'
+      ]),
+      'กระทรวงมหาดไทย': new Set([
+        'กระทรวงมหาดไทย', 'สำนักงานรัฐมนตรี กระทรวงมหาดไทย', 'สำนักงานปลัดกระทรวงมหาดไทย',
+        'กรมการปกครอง', 'กรมการพัฒนาชุมชน', 'กรมที่ดิน',
+        'กรมป้องกันและบรรเทาสาธารณภัย', 'กรมโยธาธิการและผังเมือง', 'กรมส่งเสริมการปกครองท้องถิ่น'
+      ]),
+      'กระทรวงยุติธรรม': new Set([
+        'กระทรวงยุติธรรม', 'สำนักงานรัฐมนตรี กระทรวงยุติธรรม', 'สำนักงานปลัดกระทรวงยุติธรรม',
+        'กรมคุมประพฤติ', 'กรมคุ้มครองสิทธิและเสรีภาพ', 'กรมบังคับคดี',
+        'กรมพินิจและคุ้มครองเด็กและเยาวชน', 'กรมราชทัณฑ์', 'กรมสอบสวนคดีพิเศษ',
+        'สำนักงานกิจการยุติธรรม', 'สถาบันนิติวิทยาศาสตร์', 'สำนักงานคณะกรรมการป้องกันและปราบปรามยาเสพติด'
+      ]),
+      'กระทรวงแรงงาน': new Set([
+        'กระทรวงแรงงาน', 'สำนักงานรัฐมนตรี กระทรวงแรงงาน', 'สำนักงานปลัดกระทรวงแรงงาน',
+        'กรมการจัดหางาน', 'กรมพัฒนาฝีมือแรงงาน', 'กรมสวัสดิการและคุ้มครองแรงงาน',
+        'สำนักงานประกันสังคม'
+      ]),
+      'กระทรวงวัฒนธรรม': new Set([
+        'กระทรวงวัฒนธรรม', 'สำนักงานรัฐมนตรี กระทรวงวัฒนธรรม', 'สำนักงานปลัดกระทรวงวัฒนธรรม',
+        'กรมการศาสนา', 'กรมศิลปากร', 'กรมส่งเสริมวัฒนธรรม',
+        'สำนักงานศิลปวัฒนธรรมร่วมสมัย'
+      ]),
+      'กระทรวงศึกษาธิการ': new Set([
+        'กระทรวงศึกษาธิการ', 'สำนักงานรัฐมนตรี กระทรวงศึกษาธิการ', 'สำนักงานปลัดกระทรวงศึกษาธิการ',
+        'สำนักงานเลขาธิการสภาการศึกษา', 'สำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน',
+        'สำนักงานคณะกรรมการการอาชีวศึกษา', 'กรมส่งเสริมการเรียนรู้'
+      ]),
+      'กระทรวงสาธารณสุข': new Set([
+        'กระทรวงสาธารณสุข', 'สำนักงานรัฐมนตรี กระทรวงสาธารณสุข', 'สำนักงานปลัดกระทรวงสาธารณสุข',
+        'กรมการแพทย์', 'กรมควบคุมโรค', 'กรมการแพทย์แผนไทยและการแพทย์ทางเลือก',
+        'กรมวิทยาศาสตร์การแพทย์', 'กรมสนับสนุนบริการสุขภาพ', 'กรมสุขภาพจิต',
+        'กรมอนามัย', 'สำนักงานคณะกรรมการอาหารและยา'
+      ]),
+      'กระทรวงอุตสาหกรรม': new Set([
+        'กระทรวงอุตสาหกรรม', 'สำนักงานรัฐมนตรี กระทรวงอุตสาหกรรม', 'สำนักงานปลัดกระทรวงอุตสาหกรรม',
+        'กรมโรงงานอุตสาหกรรม', 'กรมส่งเสริมอุตสาหกรรม', 'กรมอุตสาหกรรมพื้นฐานและการเหมืองแร่',
+        'สำนักงานคณะกรรมการอ้อยและน้ำตาลทราย', 'สำนักงานมาตรฐานผลิตภัณฑ์อุตสาหกรรม',
+        'สำนักงานเศรษฐกิจอุตสาหกรรม'
+      ])
+    };
+
+    window.VAYUPAK_MINISTRY_DEPT_MAP = MINISTRY_DEPT_MAP;
+    window.vayupakGetMinistryForDept = function (deptName) {
+      const name = String(deptName || '').trim();
+      if (!name) return 'หน่วยงานอิสระ / อื่นๆ';
+      for (const [ministry, set] of Object.entries(MINISTRY_DEPT_MAP)) {
+        if (set.has(name)) return ministry;
+      }
+      for (const ministry of Object.keys(MINISTRY_DEPT_MAP)) {
+        const kw = ministry.replace(/^กระทรวง/, '').trim();
+        if (name.includes(ministry) || (kw && name.includes(kw))) return ministry;
+      }
+      return 'หน่วยงานอิสระ / อื่นๆ';
+    };
+
+    const getOptions = () => {
+      const allOpts = Array.from(selectEl.options)
+        .filter(o => o.value && o.value !== '__ADD_NEW_DEPT__')
+        .map(o => ({ value: o.value, label: (o.textContent || o.value).trim() }));
+      const selectedMin = (document.getElementById('form-full-ministry')?.value || '').trim();
+      if (!selectedMin || selectedMin === 'หน่วยงานอิสระ / อื่นๆ') return allOpts;
+      const mappedSet = MINISTRY_DEPT_MAP[selectedMin];
+      if (mappedSet) {
+        const matched = allOpts.filter(o => mappedSet.has(o.value));
+        const existingVals = new Set(matched.map(o => o.value));
+        mappedSet.forEach(name => {
+          if (!existingVals.has(name)) {
+            matched.push({ value: name, label: name });
+          }
+        });
+        return matched.length > 0 ? matched : allOpts;
+      }
+      const keyword = selectedMin.replace(/^กระทรวง/, '').trim();
+      const byKeyword = allOpts.filter(o => o.value.includes(selectedMin) || (keyword && o.value.includes(keyword)));
+      return byKeyword.length > 0 ? byKeyword : allOpts;
+    };
 
     const syncFromSelect = () => {
       const val = selectEl.value;
@@ -399,7 +704,38 @@
       inputEl.select();
       renderList('');
     });
-    inputEl.addEventListener('input', () => renderList(inputEl.value));
+    let aiResolveTimer = null;
+    let lastAiQuery = '';
+    const triggerAiMinistryLookup = (rawQuery) => {
+      const q = String(rawQuery || '').trim();
+      if (q.length < 4 || q === lastAiQuery) return;
+      if (window.vayupakGetMinistryForDept && window.vayupakGetMinistryForDept(q) !== 'หน่วยงานอิสระ / อื่นๆ') return;
+      clearTimeout(aiResolveTimer);
+      aiResolveTimer = setTimeout(async () => {
+        lastAiQuery = q;
+        try {
+          const res = await fetch(`${API_BASE_URL}/ai/resolve-ministry`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: q })
+          });
+          const json = await res.json().catch(() => ({}));
+          const minName = String(json?.data?.ministry || '').trim();
+          const minInp = document.getElementById('form-full-ministry');
+          if (minName && minInp && !minInp.value.trim()) {
+            minInp.value = minName;
+            if (typeof showToast === 'function') {
+              showToast(`AI แนะนำสังกัด: ${minName}`, 'info');
+            }
+          }
+        } catch (_) {}
+      }, 700);
+    };
+
+    inputEl.addEventListener('input', () => {
+      renderList(inputEl.value);
+      triggerAiMinistryLookup(inputEl.value);
+    });
     inputEl.addEventListener('blur', () => {
       setTimeout(() => {
         listEl.classList.add('hidden');
@@ -422,6 +758,46 @@
         listEl.classList.add('hidden');
       }
     });
+    if (addBtnInline) {
+      let inlineAddBox = null;
+      addBtnInline.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        listEl.classList.add('hidden');
+        if (!inlineAddBox) {
+          inlineAddBox = document.createElement('div');
+          inlineAddBox.className = 'mt-1.5 p-2 rounded-xl bg-emerald-50 border border-emerald-300 flex items-center gap-1.5';
+          inlineAddBox.innerHTML = `
+            <input type="text" placeholder="พิมพ์ชื่อหน่วยงานใหม่..." class="vayupak-inline-dept-new flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+            <button type="button" class="vayupak-inline-dept-save px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 transition">บันทึก</button>
+            <button type="button" class="vayupak-inline-dept-cancel px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-700 text-xs shrink-0"><i class="fa-solid fa-xmark"></i></button>
+          `;
+          wrapper.appendChild(inlineAddBox);
+          const newInp = inlineAddBox.querySelector('.vayupak-inline-dept-new');
+          const saveBtn = inlineAddBox.querySelector('.vayupak-inline-dept-save');
+          const cancelBtn = inlineAddBox.querySelector('.vayupak-inline-dept-cancel');
+          const doSave = async () => {
+            const v = (newInp.value || '').trim();
+            if (!v) { newInp.focus(); return; }
+            saveBtn.disabled = true;
+            await addNewDepartment(v);
+            saveBtn.disabled = false;
+            newInp.value = '';
+            inlineAddBox.classList.add('hidden');
+          };
+          saveBtn.onclick = doSave;
+          cancelBtn.onclick = () => inlineAddBox.classList.add('hidden');
+          newInp.onkeydown = (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); doSave(); }
+            if (ev.key === 'Escape') inlineAddBox.classList.add('hidden');
+          };
+        } else {
+          inlineAddBox.classList.toggle('hidden');
+        }
+        if (!inlineAddBox.classList.contains('hidden')) {
+          setTimeout(() => inlineAddBox.querySelector('.vayupak-inline-dept-new')?.focus(), 30);
+        }
+      });
+    }
 
     selectEl.addEventListener('change', syncFromSelect);
     const observer = new MutationObserver(syncFromSelect);
@@ -434,6 +810,123 @@
     const deptSelect = document.getElementById('form-full-department');
     if (deptSelect && typeof window.vayupakEnhanceDeptSelect === 'function') {
       window.vayupakEnhanceDeptSelect(deptSelect);
+    }
+
+    // Enhance #form-full-ministry with the exact same custom combobox dropdown
+    const minInput = document.getElementById('form-full-ministry');
+    const minDatalist = document.getElementById('ministry-options-list');
+    if (minInput && minDatalist && minInput.dataset.vayupakMinReady !== '1') {
+      minInput.dataset.vayupakMinReady = '1';
+      minInput.removeAttribute('list');
+      const relWrap = minInput.parentElement;
+      const outerWrap = relWrap?.parentElement;
+      if (relWrap && outerWrap) {
+        outerWrap.classList.add('relative');
+        const listEl = document.createElement('div');
+        listEl.className = 'hidden absolute left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-[9999] py-1 text-xs';
+        outerWrap.appendChild(listEl);
+
+        const renderMinList = (q = '') => {
+          const query = String(q || '').trim().toLowerCase();
+          const opts = Array.from(minDatalist.options).map(o => o.value).filter(Boolean);
+          const filtered = query ? opts.filter(v => v.toLowerCase().includes(query)) : opts;
+          listEl.innerHTML = '';
+          filtered.forEach(val => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = `w-full text-left px-3 py-2 hover:bg-sky-50 hover:text-sky-800 transition flex items-center justify-between ${minInput.value === val ? 'bg-sky-50/80 text-sky-700 font-semibold' : 'text-slate-700'}`;
+            item.textContent = val;
+            item.onmousedown = (e) => {
+              e.preventDefault();
+              minInput.value = val;
+              listEl.classList.add('hidden');
+            };
+            listEl.appendChild(item);
+          });
+          const trimmed = String(q || '').trim();
+          const hasExact = opts.some(v => v.toLowerCase() === trimmed.toLowerCase());
+          if (trimmed && !hasExact) {
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'w-full text-left px-3 py-2 bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold border-t border-sky-100 flex items-center gap-1.5 transition';
+            addBtn.innerHTML = `<i class="fa-solid fa-plus text-[10px]"></i><span>เพิ่มกระทรวงใหม่: "${trimmed.replace(/</g, '&lt;')}"</span>`;
+            addBtn.onmousedown = (e) => {
+              e.preventDefault();
+              const opt = document.createElement('option');
+              opt.value = trimmed;
+              minDatalist.appendChild(opt);
+              minInput.value = trimmed;
+              listEl.classList.add('hidden');
+              if (typeof window.showToast === 'function') window.showToast(`เพิ่มกระทรวง "${trimmed}" แล้ว`, 'success');
+            };
+            listEl.appendChild(addBtn);
+          }
+          listEl.classList.remove('hidden');
+        };
+
+        minInput.addEventListener('focus', () => renderMinList(''));
+        minInput.addEventListener('input', () => renderMinList(minInput.value));
+        minInput.addEventListener('blur', () => setTimeout(() => listEl.classList.add('hidden'), 150));
+        const chevBtn = relWrap.querySelector('button');
+        if (chevBtn) {
+          chevBtn.onclick = null;
+          chevBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            if (listEl.classList.contains('hidden')) {
+              minInput.focus();
+              renderMinList('');
+            } else {
+              listEl.classList.add('hidden');
+            }
+          });
+        }
+        const plusBtn = outerWrap.querySelector('button[title="เพิ่มกระทรวงใหม่"]');
+        if (plusBtn) {
+          plusBtn.onclick = null;
+          let minInlineBox = null;
+          plusBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            listEl.classList.add('hidden');
+            if (!minInlineBox) {
+              minInlineBox = document.createElement('div');
+              minInlineBox.className = 'mt-1.5 p-2 rounded-xl bg-emerald-50 border border-emerald-300 flex items-center gap-1.5';
+              minInlineBox.innerHTML = `
+                <input type="text" placeholder="พิมพ์ชื่อกระทรวงใหม่..." class="vayupak-inline-min-new flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                <button type="button" class="vayupak-inline-min-save px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 transition">บันทึก</button>
+                <button type="button" class="vayupak-inline-min-cancel px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-700 text-xs shrink-0"><i class="fa-solid fa-xmark"></i></button>
+              `;
+              outerWrap.parentElement?.appendChild(minInlineBox);
+              const newInp = minInlineBox.querySelector('.vayupak-inline-min-new');
+              const saveBtn = minInlineBox.querySelector('.vayupak-inline-min-save');
+              const cancelBtn = minInlineBox.querySelector('.vayupak-inline-min-cancel');
+              const doSave = () => {
+                const v = (newInp.value || '').trim();
+                if (!v) { newInp.focus(); return; }
+                if (!Array.from(minDatalist.options).some(o => o.value === v)) {
+                  const opt = document.createElement('option');
+                  opt.value = v;
+                  minDatalist.appendChild(opt);
+                }
+                minInput.value = v;
+                newInp.value = '';
+                minInlineBox.classList.add('hidden');
+                if (typeof window.showToast === 'function') window.showToast(`เพิ่มกระทรวง "${v}" แล้ว`, 'success');
+              };
+              saveBtn.onclick = doSave;
+              cancelBtn.onclick = () => minInlineBox.classList.add('hidden');
+              newInp.onkeydown = (ev) => {
+                if (ev.key === 'Enter') { ev.preventDefault(); doSave(); }
+                if (ev.key === 'Escape') minInlineBox.classList.add('hidden');
+              };
+            } else {
+              minInlineBox.classList.toggle('hidden');
+            }
+            if (!minInlineBox.classList.contains('hidden')) {
+              setTimeout(() => minInlineBox.querySelector('.vayupak-inline-min-new')?.focus(), 30);
+            }
+          });
+        }
+      }
     }
   });
 
@@ -1359,16 +1852,37 @@
     'คำสั่ง/ประกาศ/หนังสือเวียน': 'ประกาศ/คำสั่ง › คำสั่ง/ประกาศ/หนังสือเวียน',
     'คำสั่งมอบหมายและมอบอำนาจ': 'ประกาศ/คำสั่ง › คำสั่งมอบหมายและมอบอำนาจ',
     'ประกาศ/คำสั่ง': 'ประกาศ/คำสั่ง',
-    'แต่งตั้งคณะกรรมการ': 'ประกาศ/คำสั่ง',
     'มติคณะรัฐมนตรี': 'มติคณะรัฐมนตรี',
+    'ข่าวการประชุมคณะรัฐมนตรี': 'มติคณะรัฐมนตรี › ข่าวการประชุมคณะรัฐมนตรี',
     'ระเบียบ : กระทรวงการคลัง': 'ระเบียบ › กระทรวงการคลัง',
     'ระเบียบ : สำนักนายกรัฐมนตรี': 'ระเบียบ › สำนักนายกรัฐมนตรี',
     'ระเบียบ  : หน่วยงานอื่น': 'ระเบียบ › หน่วยงานอื่น',
     'ระเบียบ': 'ระเบียบ',
     'ทั่วไป': 'ทั่วไป',
     'หนังสือเวียนทั่วไป': 'ทั่วไป',
-    'หนังสือเวียน': 'ทั่วไป'
+    'หนังสือเวียน': 'ทั่วไป',
+    'แถลงข่าว': 'ทั่วไป › แถลงข่าว',
+    'ข่าวเศรษฐกิจประจำวัน': 'ทั่วไป › ข่าวเศรษฐกิจประจำวัน',
+    'ฝึกอบรม/สัมมนา': 'ฝึกอบรม',
+    'หลักสูตรฝึกอบรมทั่วไป': 'ฝึกอบรม › หลักสูตรฝึกอบรมทั่วไป',
+    'ภาพอบรม/สัมมนา/เอกสารประกอบ': 'ฝึกอบรม › ภาพอบรม/สัมมนา/เอกสารประกอบ',
+    'ฝึกอบรมด้าน ICT': 'ฝึกอบรม › ฝึกอบรมด้าน ICT',
+    'ระเบียบและข้อบังคับต่างๆ': 'ฝึกอบรม › ระเบียบและข้อบังคับต่างๆ',
+    'หลักสูตรฝึกอบรม/ทุน สพร.': 'ฝึกอบรม › หลักสูตรฝึกอบรม/ทุน สพร.'
   };
+
+  const VAYUPAK_ONLY_CATS = new Set([
+    'มติคณะรัฐมนตรี',
+    'ข่าวการประชุมคณะรัฐมนตรี',
+    'ระเบียบ',
+    'ระเบียบ : กระทรวงการคลัง',
+    'ระเบียบ : สำนักนายกรัฐมนตรี',
+    'ระเบียบ  : หน่วยงานอื่น',
+    'แถลงข่าว',
+    'ข่าวเศรษฐกิจประจำวัน',
+    'ภาพอบรม/สัมมนา/เอกสารประกอบ',
+    'หลักสูตรฝึกอบรม/ทุน สพร.'
+  ]);
 
   window.VAYUPAK_CIRCULAR_DEST_MAP = VAYUPAK_CIRCULAR_DEST_MAP;
 
@@ -1405,6 +1919,19 @@
     const effectiveCat = subCat || mainCat;
     const indexDest = (subCat && subCat !== mainCat) ? `${mainCat} › ${subCat}` : mainCat;
     const circularDest = VAYUPAK_CIRCULAR_DEST_MAP[effectiveCat] || null;
+    const isVayupakOnly = VAYUPAK_ONLY_CATS.has(effectiveCat) || VAYUPAK_ONLY_CATS.has(mainCat);
+
+    const indexHtml = isVayupakOnly
+      ? `
+        <div class="flex items-center gap-1.5 text-[11px] text-slate-500 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+          <i class="fa-solid fa-globe text-slate-400 text-[10px] flex-shrink-0"></i>
+          <span>หมวดนี้แสดงเฉพาะหน้า <strong>vayupak.net (circular.php)</strong> เท่านั้น (ไม่มีแท็บนี้ในหน้า สป.กค.)</span>
+        </div>`
+      : `
+        <div class="flex items-center gap-1.5 text-[11px] text-sky-900 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5">
+          <i class="fa-solid fa-display text-sky-600 text-[10px] flex-shrink-0"></i>
+          <span>หน้า <strong>สป.กค. (index.php)</strong>: แท็บ <strong class="underline decoration-sky-400">${esc(indexDest)}</strong></span>
+        </div>`;
 
     let circularHtml = '';
     if (publishVayupak && circularDest) {
@@ -1417,7 +1944,7 @@
       circularHtml = `
         <div class="flex items-start gap-1.5 text-[11px] text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5">
           <i class="fa-solid fa-triangle-exclamation text-amber-600 text-[10px] mt-0.5 flex-shrink-0"></i>
-          <span>หน้า <strong>หนังสือเวียน (vayupak.net)</strong> ไม่มีแท็บสำหรับหมวด <strong>"${esc(effectiveCat)}"</strong> — เอกสารจะไม่แสดงบนหน้า circular.php (รองรับเฉพาะ ประกาศ/คำสั่ง, แต่งตั้ง/โยกย้าย, เลื่อนตำแหน่ง/เงินเดือน, มติคณะรัฐมนตรี, ระเบียบ, ทั่วไป)</span>
+          <span>หน้า <strong>หนังสือเวียน (vayupak.net)</strong> ไม่มีแท็บสำหรับหมวด <strong>"${esc(effectiveCat)}"</strong> — เอกสารจะไม่แสดงบนหน้า circular.php (รองรับเฉพาะ ประกาศ/คำสั่ง, แต่งตั้ง/โยกย้าย, เลื่อนตำแหน่ง/เงินเดือน, มติคณะรัฐมนตรี, ระเบียบ, ทั่วไป, ฝึกอบรม)</span>
         </div>`;
     } else if (circularDest) {
       circularHtml = `
@@ -1435,23 +1962,122 @@
 
     hintEl.innerHTML = `
       <div class="space-y-1.5 pt-1">
-        <div class="flex items-center gap-1.5 text-[11px] text-sky-900 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5">
-          <i class="fa-solid fa-display text-sky-600 text-[10px] flex-shrink-0"></i>
-          <span>หน้า <strong>สป.กค. (index.php)</strong>: แท็บ <strong class="underline decoration-sky-400">${esc(indexDest)}</strong></span>
-        </div>
+        ${indexHtml}
         ${circularHtml}
       </div>`;
     hintEl.classList.remove('hidden');
   };
 
+  function initQuickCategoryChips() {
+    const catSelect = document.getElementById('form-full-category');
+    const subSelect = document.getElementById('form-full-sub-category');
+    if (!catSelect) return;
+
+    const ensureChipBar = (selectEl, id) => {
+      let bar = document.getElementById(id);
+      if (!bar && selectEl.parentNode) {
+        bar = document.createElement('div');
+        bar.id = id;
+        bar.className = 'flex flex-wrap gap-1.5 pt-1.5';
+        selectEl.parentNode.appendChild(bar);
+      }
+      return bar;
+    };
+
+    const syncAll = () => {
+      const bar = ensureChipBar(catSelect, 'quick-cat-chips');
+      if (!bar) return;
+      const curCat = catSelect.value;
+      const curSub = subSelect ? subSelect.value : '';
+      bar.innerHTML = '';
+
+      const makeBtn = (label, isActive, onClick) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-royal-600 text-white border border-royal-600 shadow-2xs transition cursor-pointer'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white hover:bg-sky-50 text-slate-700 hover:text-royal-700 border border-slate-200 hover:border-sky-300 transition cursor-pointer';
+        btn.textContent = label;
+        btn.addEventListener('click', onClick);
+        return btn;
+      };
+
+      if (Array.from(catSelect.options).some(o => o.value === 'ประกาศ/คำสั่ง')) {
+        bar.appendChild(makeBtn('ประกาศ/คำสั่ง › มติคณะรัฐมนตรี', curCat === 'ประกาศ/คำสั่ง' && curSub === 'มติคณะรัฐมนตรี', () => {
+          catSelect.value = 'ประกาศ/คำสั่ง';
+          catSelect.dispatchEvent(new Event('change', { bubbles: true }));
+          if (subSelect) {
+            setTimeout(() => {
+              if (Array.from(subSelect.options).some(o => o.value === 'มติคณะรัฐมนตรี')) {
+                subSelect.value = 'มติคณะรัฐมนตรี';
+                subSelect.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+            }, 0);
+          }
+        }));
+      }
+    };
+
+    catSelect.addEventListener('change', () => setTimeout(syncAll, 0));
+    if (subSelect) {
+      subSelect.addEventListener('change', () => setTimeout(syncAll, 0));
+      const obs = new MutationObserver(() => setTimeout(syncAll, 0));
+      obs.observe(subSelect, { childList: true });
+    }
+    const catObs = new MutationObserver(() => setTimeout(syncAll, 0));
+    catObs.observe(catSelect, { childList: true });
+    syncAll();
+  }
+
+  function initNoDateButton() {
+    const dp = document.getElementById('form-full-date-picker');
+    if (!dp || !dp.parentNode || document.getElementById('vayupak-no-date-btn')) return;
+    const wrap = dp.parentNode;
+    const row = document.createElement('div');
+    row.className = 'flex items-center gap-1.5';
+    wrap.parentNode.insertBefore(row, wrap);
+    row.appendChild(wrap);
+    wrap.classList.add('flex-1', 'min-w-0');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'vayupak-no-date-btn';
+    btn.className = 'px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold transition shrink-0 cursor-pointer';
+    btn.textContent = '- ไม่มี ลว.';
+    btn.title = 'ล้างวันที่ (ไม่มี ลว.)';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const isHidden = wrap.classList.toggle('hidden');
+      if (isHidden) {
+        dp.value = '';
+        try { if (typeof window.onDocDatePicked === 'function') window.onDocDatePicked(''); } catch (_) {}
+        const thInp = document.getElementById('form-full-date-th');
+        if (thInp) thInp.value = '-';
+        const badge = document.getElementById('form-full-date-th-badge');
+        if (badge) badge.textContent = '-';
+        btn.textContent = '+ ระบุวันที่ (ลว.)';
+        btn.className = 'px-3 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition shrink-0 cursor-pointer';
+      } else {
+        btn.textContent = '- ไม่มี ลว.';
+        btn.className = 'px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold transition shrink-0 cursor-pointer';
+        dp.focus();
+      }
+    });
+    row.appendChild(btn);
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       ensurePublishTimeOptions('form-full');
       ensurePublishTimeOptions('super-edit-doc');
+      initQuickCategoryChips();
+      initNoDateButton();
     });
   } else {
     ensurePublishTimeOptions('form-full');
     ensurePublishTimeOptions('super-edit-doc');
+    initQuickCategoryChips();
+    initNoDateButton();
   }
 
   refreshAuthMe(true);

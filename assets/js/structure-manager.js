@@ -85,9 +85,18 @@
     const container = document.getElementById('structure-depts-list');
     const countEl = document.getElementById('structure-depts-count');
     const q = (document.getElementById('structure-dept-search')?.value || '').trim().toLowerCase();
+    const minFilter = (document.getElementById('structure-ministry-filter')?.value || '').trim();
     if (!container) return;
 
-    const list = deptsCache.filter(d => !q || (d.name || '').toLowerCase().includes(q));
+    const getMin = (name) => (typeof window.vayupakGetMinistryForDept === 'function'
+      ? window.vayupakGetMinistryForDept(name)
+      : 'หน่วยงานอิสระ / อื่นๆ');
+
+    const list = deptsCache.filter(d => {
+      if (q && !(d.name || '').toLowerCase().includes(q)) return false;
+      if (minFilter && getMin(d.name) !== minFilter) return false;
+      return true;
+    });
     if (countEl) countEl.textContent = `${deptsCache.length} หน่วยงาน`;
 
     if (list.length === 0) {
@@ -95,31 +104,65 @@
       return;
     }
 
-    container.innerHTML = list.map((d, idx) => {
-      const isActive = d.publish !== false;
-      const docCnt = Number(d.doc_count) || 0;
-      return `
-        <div class="p-3.5 flex items-center justify-between gap-3 ${isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80 opacity-70'} transition">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-8 h-8 rounded-lg ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-200 text-slate-500'} flex items-center justify-center font-bold text-xs shrink-0">${String(idx + 1).padStart(2, '0')}</div>
-            <div class="min-w-0">
-              <div class="font-semibold text-slate-800 text-xs sm:text-sm truncate">${esc(d.name)}</div>
-              <div class="text-[11px] text-slate-400">เอกสารในระบบ: ${docCnt.toLocaleString()} รายการ</div>
+    const groups = new Map();
+    list.forEach(d => {
+      const m = getMin(d.name);
+      if (!groups.has(m)) groups.set(m, []);
+      groups.get(m).push(d);
+    });
+
+    const sortedMinistries = Array.from(groups.keys()).sort((a, b) => {
+      if (a === 'กระทรวงการคลัง') return -1;
+      if (b === 'กระทรวงการคลัง') return 1;
+      if (a === 'สำนักนายกรัฐมนตรี') return -1;
+      if (b === 'สำนักนายกรัฐมนตรี') return 1;
+      if (a === 'หน่วยงานอิสระ / อื่นๆ') return 1;
+      if (b === 'หน่วยงานอิสระ / อื่นๆ') return -1;
+      return a.localeCompare(b, 'th');
+    });
+
+    let globalIdx = 0;
+    container.innerHTML = sortedMinistries.map((ministry, mIdx) => {
+      const items = groups.get(ministry) || [];
+      const isExpanded = Boolean(q || minFilter || ministry === 'กระทรวงการคลัง' || mIdx === 0);
+      const groupId = `structure-min-group-${mIdx}`;
+      const headerHtml = `
+        <button type="button" onclick="const el=document.getElementById('${groupId}');const ic=this.querySelector('.min-chevron');if(el){el.classList.toggle('hidden');if(ic)ic.classList.toggle('rotate-180');}" class="w-full px-3.5 py-2.5 bg-slate-100/90 hover:bg-slate-200/70 border-y border-slate-200/80 flex items-center justify-between sticky top-0 z-10 transition text-left">
+          <span class="font-bold text-slate-800 text-xs flex items-center gap-2">
+            <i class="fa-solid fa-chevron-down min-chevron text-[10px] text-slate-500 transition-transform ${isExpanded ? '' : '-rotate-90'}"></i>
+            <i class="fa-solid fa-building-columns text-royal-600 text-[11px]"></i>
+            <span>${esc(ministry)}</span>
+          </span>
+          <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">${items.length} กรม/สำนัก</span>
+        </button>`;
+      const rowsHtml = items.map(d => {
+        globalIdx += 1;
+        const isActive = d.publish !== false;
+        const docCnt = Number(d.doc_count) || 0;
+        return `
+          <div class="pl-7 pr-3.5 py-3 flex items-center justify-between gap-3 border-l-2 border-sky-200 ml-3 ${isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80 opacity-70'} transition">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-7 h-7 rounded-lg ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-200 text-slate-500'} flex items-center justify-center font-bold text-[11px] shrink-0">${String(globalIdx).padStart(2, '0')}</div>
+              <div class="min-w-0">
+                <div class="font-semibold text-slate-800 text-xs sm:text-sm truncate">${esc(d.name)}</div>
+                <div class="text-[11px] text-slate-400">เอกสารในระบบ: ${docCnt.toLocaleString()} รายการ</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="toggleStructureDeptPublish(${d.id}, ${isActive})" class="text-[11px] px-2.5 py-0.5 rounded-full font-semibold border transition ${isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'}" title="คลิกเพื่อสลับสถานะ">
+                ${isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
+              </button>
+              <button type="button" onclick="openStructureDeptModal(${d.id})" class="w-7 h-7 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 flex items-center justify-center transition" title="แก้ไข">
+                <i class="fa-solid fa-pen text-[11px]"></i>
+              </button>
+              <button type="button" onclick="deleteStructureDept(${d.id}, ${docCnt})" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition" title="ลบ">
+                <i class="fa-solid fa-trash-can text-[11px]"></i>
+              </button>
             </div>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="toggleStructureDeptPublish(${d.id}, ${isActive})" class="text-[11px] px-2.5 py-0.5 rounded-full font-semibold border transition ${isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'}" title="คลิกเพื่อสลับสถานะ">
-              ${isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
-            </button>
-            <button type="button" onclick="openStructureDeptModal(${d.id})" class="w-7 h-7 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 flex items-center justify-center transition" title="แก้ไข">
-              <i class="fa-solid fa-pen text-[11px]"></i>
-            </button>
-            <button type="button" onclick="deleteStructureDept(${d.id}, ${docCnt})" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition" title="ลบ">
-              <i class="fa-solid fa-trash-can text-[11px]"></i>
-            </button>
-          </div>
-        </div>
-      `;
+        `;
+      }).join('');
+      return `${headerHtml}<div id="${groupId}" class="divide-y divide-slate-100 ${isExpanded ? '' : 'hidden'}">${rowsHtml}</div>`;
     }).join('');
   };
 

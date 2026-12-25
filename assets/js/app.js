@@ -269,6 +269,18 @@ const VAYUPAK_CATEGORY_CONFIG = [
     label: 'ทั่วไป',
     icon: 'fa-regular fa-newspaper text-xs text-slate-600',
     subCategories: ['ทั่วไป', 'หนังสือเวียนทั่วไป', 'หนังสือเวียน']
+  },
+  {
+    key: 'ฝึกอบรม',
+    label: 'ฝึกอบรม',
+    icon: 'fa-solid fa-graduation-cap text-xs text-teal-600',
+    subCategories: [
+      'หลักสูตรฝึกอบรมทั่วไป',
+      'ภาพอบรม/สัมมนา/เอกสารประกอบ',
+      'ฝึกอบรมด้าน ICT',
+      'ระเบียบและข้อบังคับต่างๆ',
+      'หลักสูตรฝึกอบรม/ทุน สพร.'
+    ]
   }
 ];
 
@@ -574,6 +586,38 @@ function renderDepartmentFilter() {
     merged.set(name, (merged.get(name) || 0) + count);
   });
 
+  const MINISTRY_KEYWORDS = [
+    ['กระทรวงการคลัง', ['กระทรวงการคลัง', 'สำนักงานปลัดกระทรวงการคลัง', 'สำนักงานรัฐมนตรี', 'กรมธนารักษ์', 'กรมบัญชีกลาง', 'กรมศุลกากร', 'กรมสรรพสามิต', 'กรมสรรพากร', 'สำนักงานคณะกรรมการนโยบายรัฐวิสาหกิจ', 'สำนักงานบริหารหนี้สาธารณะ', 'สำนักงานเศรษฐกิจการคลัง', 'กลุ่มกฎหมาย', 'กลุ่มตรวจสอบภายใน', 'กลุ่มพัฒนาระบบบริหาร', 'กลุ่มสารนิเทศการคลัง', 'ศูนย์ปฏิบัติการต่อต้านการทุจริต', 'ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร', 'สำนักตรวจสอบและประเมินผล', 'สำนักนโยบายและยุทธศาสตร์', 'สำนักบริหารกลาง', 'สำนักบริหารทรัพยากรบุคคล', 'ส่วนตรวจสอบภายในระดับกระทรวง', 'กลุ่มพัฒนาบุคคล สป. กค.', 'สตก.', 'กยศ.', 'ธนาคารกรุงไทย', 'ธนาคารออมสิน', 'ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร', 'ธนาคารอาคารสงเคราะห์', 'ธนาคารเพื่อการส่งออกและนำเข้า', 'ธนาคารพัฒนาวิสาหกิจขนาดกลางและขนาดย่อมแห่งประเทศไทย', 'ธนาคารอิสลามแห่งประเทศไทย', 'บรรษัทประกันสินเชื่ออุตสาหกรรมขนาดย่อม', 'สำนักงานสลากกินแบ่งรัฐบาล', 'ธนารักษ์พัฒนาสินทรัพย์', 'องค์การสุรา', 'การยาสูบแห่งประเทศไทย', 'โรงงานไพ่', 'ธนาคารแห่งประเทศไทย', 'กำกับหลักทรัพย์และตลาดหลักทรัพย์', 'กำกับและส่งเสริมการประกอบธุรกิจประกันภัย', 'สถาบันคุ้มครองเงินฝาก', 'มูลนิธิสถาบันวิจัยนโยบายเศรษฐกิจการคลัง', 'กองทุนบำเหน็จบำนาญข้าราชการ', 'ความร่วมมือพัฒนาเศรษฐกิจกับประเทศเพื่อนบ้าน', 'กองทุนการออมแห่งชาติ']],
+    ['สำนักนายกรัฐมนตรี', ['สำนักนายกรัฐมนตรี', 'สำนักงานปลัดสำนักนายกรัฐมนตรี', 'สำนักเลขาธิการนายกรัฐมนตรี', 'สำนักเลขาธิการคณะรัฐมนตรี', 'สำนักงานเลขาธิการคณะรัฐมนตรี', 'สำนักงบประมาณ', 'สำนักงานสภาความมั่นคงแห่งชาติ', 'สำนักงานคณะกรรมการกฤษฎีกา', 'สำนักงาน ก.พ', 'สำนักงาน ก.พ.ร.', 'สำนักงานสภาพัฒนาการเศรษฐกิจและสังคมแห่งชาติ', 'สำนักงานคณะกรรมการส่งเสริมการลงทุน', 'สำนักงานทรัพยากรน้ำแห่งชาติ', 'กรมประชาสัมพันธ์', 'สำนักงานคณะกรรมการคุ้มครองผู้บริโภค', 'คสช(คตร)']],
+    ['กระทรวงกลาโหม', ['กลาโหม', 'กองทัพ', 'กรมราชองครักษ์', 'สถาบันเทคโนโลยีป้องกันประเทศ']],
+    ['กระทรวงการต่างประเทศ', ['การต่างประเทศ', 'กรมการกงสุล', 'กรมพิธีการทูต', 'กรมยุโรป', 'กรมเศรษฐกิจระหว่างประเทศ', 'กรมสนธิสัญญาและกฎหมาย', 'กรมสารนิเทศ', 'กรมองค์การระหว่างประเทศ', 'กรมอาเซียน']],
+    ['กระทรวงการท่องเที่ยวและกีฬา', ['ท่องเที่ยวและกีฬา', 'กรมพลศึกษา', 'กรมการท่องเที่ยว']],
+    ['กระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์', ['พัฒนาสังคม', 'กรมกิจการเด็กและเยาวชน', 'กรมกิจการผู้สูงอายุ', 'กรมกิจการสตรี', 'กรมพัฒนาสังคมและสวัสดิการ']],
+    ['กระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม', ['อุดมศึกษา', 'วิทยาศาสตร์บริการ', 'การวิจัยแห่งชาติ', 'ปรมาณูเพื่อสันติ']],
+    ['กระทรวงเกษตรและสหกรณ์', ['เกษตรและสหกรณ์', 'กรมชลประทาน', 'กรมตรวจบัญชีสหกรณ์', 'กรมประมง', 'กรมปศุสัตว์', 'กรมพัฒนาที่ดิน', 'กรมวิชาการเกษตร', 'กรมส่งเสริมการเกษตร', 'กรมส่งเสริมสหกรณ์', 'กรมหม่อนไหม', 'กรมการข้าว', 'กรมฝนหลวง']],
+    ['กระทรวงคมนาคม', ['คมนาคม', 'กรมเจ้าท่า', 'กรมการขนส่งทางบก', 'กรมท่าอากาศยาน', 'กรมทางหลวง', 'กรมการขนส่งทางราง', 'การท่าเรือแห่งประเทศไทย']],
+    ['กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม', ['ดิจิทัลเพื่อเศรษฐกิจ', 'กรมอุตุนิยมวิทยา', 'สำนักงานสถิติแห่งชาติ']],
+    ['กระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม', ['ทรัพยากรธรรมชาติ', 'กรมควบคุมมลพิษ', 'กรมทรัพยากร', 'กรมป่าไม้', 'กรมอุทยานแห่งชาติ']],
+    ['กระทรวงพลังงาน', ['พลังงาน', 'กรมเชื้อเพลิงธรรมชาติ', 'กรมธุรกิจพลังงาน', 'กรมพัฒนาพลังงาน']],
+    ['กระทรวงพาณิชย์', ['พาณิชย์', 'กรมการค้าต่างประเทศ', 'กรมการค้าภายใน', 'กรมเจรจาการค้าระหว่างประเทศ', 'กรมทรัพย์สินทางปัญญา', 'กรมพัฒนาธุรกิจการค้า', 'กรมส่งเสริมการค้าระหว่างประเทศ']],
+    ['กระทรวงมหาดไทย', ['มหาดไทย', 'กรมการปกครอง', 'กรมการพัฒนาชุมชน', 'กรมที่ดิน', 'กรมป้องกันและบรรเทาสาธารณภัย', 'กรมโยธาธิการและผังเมือง', 'กรมส่งเสริมการปกครองท้องถิ่น']],
+    ['กระทรวงยุติธรรม', ['ยุติธรรม', 'กรมคุมประพฤติ', 'กรมคุ้มครองสิทธิ', 'กรมบังคับคดี', 'กรมพินิจ', 'กรมราชทัณฑ์', 'กรมสอบสวนคดีพิเศษ', 'สถาบันนิติวิทยาศาสตร์']],
+    ['กระทรวงแรงงาน', ['แรงงาน', 'กรมการจัดหางาน', 'กรมพัฒนาฝีมือแรงงาน', 'กรมสวัสดิการและคุ้มครองแรงงาน', 'สำนักงานประกันสังคม']],
+    ['กระทรวงวัฒนธรรม', ['วัฒนธรรม', 'กรมการศาสนา', 'กรมศิลปากร', 'กรมส่งเสริมวัฒนธรรม']],
+    ['กระทรวงศึกษาธิการ', ['ศึกษาธิการ', 'สภาการศึกษา', 'การศึกษาขั้นพื้นฐาน', 'อาชีวศึกษา', 'ส่งเสริมการเรียนรู้']],
+    ['กระทรวงสาธารณสุข', ['สาธารณสุข', 'กรมการแพทย์', 'กรมควบคุมโรค', 'กรมวิทยาศาสตร์การแพทย์', 'กรมสนับสนุนบริการสุขภาพ', 'กรมสุขภาพจิต', 'กรมอนามัย', 'อาหารและยา']],
+    ['กระทรวงอุตสาหกรรม', ['อุตสาหกรรม', 'กรมโรงงานอุตสาหกรรม', 'กรมส่งเสริมอุตสาหกรรม', 'มาตรฐานผลิตภัณฑ์อุตสาหกรรม']]
+  ];
+
+  const getMinistryGroup = (deptName) => {
+    for (const [ministry, keywords] of MINISTRY_KEYWORDS) {
+      if (keywords.some(kw => deptName.includes(kw))) return ministry;
+    }
+    const mMatch = deptName.match(/กระทรวง[^\s]+/);
+    if (mMatch) return mMatch[0];
+    return 'หน่วยงานอิสระ / อื่นๆ';
+  };
+
   const majorDepts = [];
   const smallDeptNames = [];
   let smallDeptsCount = 0;
@@ -581,21 +625,44 @@ function renderDepartmentFilter() {
   Array.from(merged.entries())
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'th'))
     .forEach(([name, count]) => {
-      if (count <= 5) {
+      const minGroup = getMinistryGroup(name);
+      if (count <= 5 && minGroup === 'หน่วยงานอิสระ / อื่นๆ') {
         smallDeptNames.push(name);
         smallDeptsCount += count;
-      } else {
+      } else if (count > 0) {
         majorDepts.push([name, count]);
       }
     });
 
   smallDeptsParam = smallDeptNames.join('|');
 
+  const groupedMajor = new Map();
   majorDepts.forEach(([name, count]) => {
-    const option = document.createElement('option');
-    option.value = name;
-    option.textContent = `${name} (${count.toLocaleString()})`;
-    select.appendChild(option);
+    const min = getMinistryGroup(name);
+    if (!groupedMajor.has(min)) groupedMajor.set(min, []);
+    groupedMajor.get(min).push([name, count]);
+  });
+
+  const orderedMinistries = Array.from(groupedMajor.keys()).sort((a, b) => {
+    if (a === 'กระทรวงการคลัง') return -1;
+    if (b === 'กระทรวงการคลัง') return 1;
+    if (a === 'สำนักนายกรัฐมนตรี') return -1;
+    if (b === 'สำนักนายกรัฐมนตรี') return 1;
+    if (a === 'หน่วยงานอิสระ / อื่นๆ') return 1;
+    if (b === 'หน่วยงานอิสระ / อื่นๆ') return -1;
+    return a.localeCompare(b, 'th');
+  });
+
+  orderedMinistries.forEach(ministry => {
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = ministry;
+    groupedMajor.get(ministry).forEach(([name, count]) => {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = `${name} (${count.toLocaleString()})`;
+      optgroup.appendChild(option);
+    });
+    select.appendChild(optgroup);
   });
 
   if (smallDeptsCount > 0) {
@@ -613,6 +680,162 @@ function renderDepartmentFilter() {
   }
 
   select.value = Array.from(select.options).some(o => o.value === currentDept) ? currentDept : 'all';
+
+  if (typeof initDeptCascade === 'function') {
+    initDeptCascade(merged);
+  }
+}
+
+const DEPT_DIVISION_MAP = {
+  'สำนักงานปลัดกระทรวงการคลัง': [
+    'ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร',
+    'สำนักบริหารทรัพยากรบุคคล',
+    'สำนักบริหารกลาง',
+    'สำนักนโยบายและยุทธศาสตร์',
+    'สำนักตรวจสอบและประเมินผล',
+    'กลุ่มกฎหมาย',
+    'กลุ่มตรวจสอบภายใน',
+    'กลุ่มพัฒนาระบบบริหาร',
+    'กลุ่มสารนิเทศการคลัง',
+    'ศูนย์ปฏิบัติการต่อต้านการทุจริต',
+    'ส่วนตรวจสอบภายในระดับกระทรวง',
+    'กลุ่มพัฒนาบุคคล สป. กค.',
+    'สตก.'
+  ]
+};
+
+let deptCascadeBound = false;
+function initDeptCascade(mergedMap) {
+  const wrapper = document.getElementById('dept-cascade-wrapper');
+  const btn = document.getElementById('dept-cascade-btn');
+  const panel = document.getElementById('dept-cascade-panel');
+  const labelEl = document.getElementById('dept-cascade-label');
+  const resetBtn = document.getElementById('dept-cascade-reset');
+  const minSel = document.getElementById('cascade-ministry-select');
+  const deptWrap = document.getElementById('cascade-dept-wrap');
+  const deptSel = document.getElementById('cascade-dept-select');
+  const divWrap = document.getElementById('cascade-div-wrap');
+  const divSel = document.getElementById('cascade-div-select');
+  const hiddenSelect = document.getElementById('dept-filter');
+  if (!wrapper || !btn || !panel || !minSel || !deptSel || !divSel || !hiddenSelect) return;
+
+  const allDivisions = new Set(Object.values(DEPT_DIVISION_MAP).flat());
+  const minGroups = new Map();
+  Array.from(hiddenSelect.querySelectorAll('optgroup')).forEach(og => {
+    const mName = og.label;
+    const opts = Array.from(og.querySelectorAll('option')).map(o => ({
+      value: o.value,
+      text: o.textContent
+    }));
+    if (opts.length > 0) minGroups.set(mName, opts);
+  });
+
+  const prevMin = minSel.value;
+  minSel.innerHTML = '<option value="">-- เลือกกระทรวง --</option>';
+  Array.from(minGroups.keys()).forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    minSel.appendChild(opt);
+  });
+  const unspecOpt = Array.from(hiddenSelect.options).find(o => o.value === '__UNSPECIFIED__');
+  if (unspecOpt) {
+    const opt = document.createElement('option');
+    opt.value = '__UNSPECIFIED__';
+    opt.textContent = unspecOpt.textContent;
+    minSel.appendChild(opt);
+  }
+  const smallOpt = Array.from(hiddenSelect.options).find(o => o.value === '__SMALL_OTHERS__');
+  if (smallOpt) {
+    const opt = document.createElement('option');
+    opt.value = '__SMALL_OTHERS__';
+    opt.textContent = smallOpt.textContent;
+    minSel.appendChild(opt);
+  }
+  if (prevMin && (minGroups.has(prevMin) || prevMin === '__UNSPECIFIED__' || prevMin === '__SMALL_OTHERS__')) minSel.value = prevMin;
+
+  const applySelection = (val, displayText) => {
+    currentDept = val || 'all';
+    hiddenSelect.value = Array.from(hiddenSelect.options).some(o => o.value === currentDept) ? currentDept : 'all';
+    if (labelEl) labelEl.textContent = displayText || 'ทุกหน่วยงาน';
+    currentPage = 1;
+    loadDocuments(1);
+  };
+
+  if (!deptCascadeBound) {
+    deptCascadeBound = true;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      panel.classList.toggle('hidden');
+    });
+    document.addEventListener('click', (e) => {
+      if (!wrapper.contains(e.target)) panel.classList.add('hidden');
+    });
+    resetBtn?.addEventListener('click', () => {
+      minSel.value = '';
+      deptWrap.classList.add('hidden');
+      divWrap.classList.add('hidden');
+      applySelection('all', 'ทุกหน่วยงาน');
+      panel.classList.add('hidden');
+    });
+    minSel.addEventListener('change', () => {
+      const m = minSel.value;
+      divWrap.classList.add('hidden');
+      divSel.innerHTML = '<option value="">-- ทั้งหมดในกรมนี้ --</option>';
+      if (!m) {
+        deptWrap.classList.add('hidden');
+        applySelection('all', 'ทุกหน่วยงาน');
+        return;
+      }
+      if (m === '__UNSPECIFIED__' || m === '__SMALL_OTHERS__') {
+        deptWrap.classList.add('hidden');
+        const lbl = m === '__UNSPECIFIED__' ? 'ไม่ระบุ' : 'อื่นๆ';
+        applySelection(m, lbl);
+        panel.classList.add('hidden');
+        return;
+      }
+      const opts = (minGroups.get(m) || []).filter(o => !allDivisions.has(o.value));
+      deptSel.innerHTML = '<option value="">-- เลือกกรม / หน่วยงาน --</option>';
+      opts.forEach(o => {
+        const opt = document.createElement('option');
+        opt.value = o.value;
+        opt.textContent = o.text;
+        deptSel.appendChild(opt);
+      });
+      deptWrap.classList.remove('hidden');
+    });
+    deptSel.addEventListener('change', () => {
+      const d = deptSel.value;
+      if (!d) {
+        divWrap.classList.add('hidden');
+        return;
+      }
+      const divs = (DEPT_DIVISION_MAP[d] || []).filter(dv => mergedMap.has(dv));
+      if (divs.length > 0) {
+        divSel.innerHTML = '<option value="">-- ทั้งหมดในกรมนี้ --</option>';
+        divs.forEach(dv => {
+          const cnt = mergedMap.get(dv) || 0;
+          const opt = document.createElement('option');
+          opt.value = dv;
+          opt.textContent = `${dv} (${cnt.toLocaleString()})`;
+          divSel.appendChild(opt);
+        });
+        divWrap.classList.remove('hidden');
+      } else {
+        divWrap.classList.add('hidden');
+      }
+      applySelection(d, d);
+    });
+    divSel.addEventListener('change', () => {
+      const dv = divSel.value;
+      if (dv) {
+        applySelection(dv, dv);
+        panel.classList.add('hidden');
+      } else if (deptSel.value) {
+        applySelection(deptSel.value, deptSel.value);
+      }
+    });
+  }
 }
 
 // Update category counter chips based on current results

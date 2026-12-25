@@ -253,10 +253,40 @@ header('Pragma: no-cache');
             <option value="all">เรื่องย่อย: ทั้งหมด</option>
           </select>
 
-          <!-- Department Filter -->
-          <select id="dept-filter" class="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-md border border-slate-300 focus:outline-none focus:border-[#1a4999] cursor-pointer font-medium transition max-w-[175px]">
+          <!-- Department Filter (3-level cascade on index.php) -->
+          <select id="dept-filter" class="hidden">
             <option value="all">ทุกหน่วยงาน</option>
           </select>
+          <div id="dept-cascade-wrapper" class="relative inline-block">
+            <button type="button" id="dept-cascade-btn" class="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-md border border-slate-300 focus:outline-none focus:border-[#1a4999] cursor-pointer font-medium transition max-w-[210px] flex items-center gap-1.5 text-xs sm:text-sm">
+              <span id="dept-cascade-label" class="truncate">ทุกหน่วยงาน</span>
+              <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 shrink-0"></i>
+            </button>
+            <div id="dept-cascade-panel" class="hidden absolute left-0 top-full mt-1.5 w-72 sm:w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-50 p-3 space-y-2.5 text-xs">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span class="font-bold text-slate-700">เลือกหน่วยงานตามลำดับชั้น</span>
+                <button type="button" id="dept-cascade-reset" class="text-[11px] text-sky-600 hover:text-sky-800 font-semibold">ทุกหน่วยงาน</button>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">1. กระทรวง / สังกัดหลัก</label>
+                <select id="cascade-ministry-select" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-[#1a4999] cursor-pointer">
+                  <option value="">-- เลือกกระทรวง --</option>
+                </select>
+              </div>
+              <div id="cascade-dept-wrap" class="hidden">
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">2. กรม / หน่วยงานหลัก</label>
+                <select id="cascade-dept-select" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-[#1a4999] cursor-pointer">
+                  <option value="">-- เลือกกรม / หน่วยงาน --</option>
+                </select>
+              </div>
+              <div id="cascade-div-wrap" class="hidden">
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">3. กอง / ศูนย์ / สำนัก</label>
+                <select id="cascade-div-select" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-[#1a4999] cursor-pointer">
+                  <option value="">-- ทั้งหมดในกรมนี้ --</option>
+                </select>
+              </div>
+            </div>
+          </div>
 
           <!-- Urgency Filter -->
           <select id="urgency-filter" class="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-md border border-slate-300 focus:outline-none focus:border-[#1a4999] cursor-pointer font-medium transition shrink-0">
@@ -549,6 +579,6 @@ header('Pragma: no-cache');
 
   <!-- App Script -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="assets/js/app.js?v=20261222k"></script>
+  <script src="assets/js/app.js?v=20261225g"></script>
 </body>
 </html>

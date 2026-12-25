@@ -223,6 +223,13 @@ header('Pragma: no-cache');
             <span class="counter-chip" data-counter-category="ทั่วไป">0</span>
           </button>
 
+          <!-- Tab 6: ฝึกอบรม -->
+          <button data-category="ฝึกอบรม" class="tab-btn importance-tab text-xs sm:text-sm">
+            <i class="fa-solid fa-graduation-cap text-xs text-teal-600"></i>
+            <span>ฝึกอบรม</span>
+            <span class="counter-chip" data-counter-category="ฝึกอบรม">0</span>
+          </button>
+
         </div>
       </div>
     </div>
@@ -468,6 +475,6 @@ header('Pragma: no-cache');
   <!-- App Script (Vayupak external circular mode) -->
   <script>window.VAYUPAK_PORTAL_MODE = 'vayupak';</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="assets/js/app.js?v=20261222k"></script>
+  <script src="assets/js/app.js?v=20261225e"></script>
 </body>
 </html>

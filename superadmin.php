@@ -9,7 +9,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ผู้ดูแลระบบ | ระบบจัดการหนังสือเวียน สป.กค.</title>
   <link rel="icon" type="image/webp" href="img/Ministry.webp">
-  <script src="assets/js/auth-guard.js?v=20261218c" data-portal="superadmin"></script>
+  <script src="assets/js/auth-guard.js?v=20261225r" data-portal="superadmin"></script>
   
   <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg">
@@ -611,9 +611,41 @@
             </button>
           </div>
 
-          <div class="relative">
-            <input type="text" id="super-dept-search" oninput="renderSuperDepartmentsList()" placeholder="ค้นหาชื่อสำนัก / กอง..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-sky-500">
-            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="relative sm:col-span-2">
+              <input type="text" id="super-dept-search" oninput="renderSuperDepartmentsList()" placeholder="ค้นหาชื่อสำนัก / กอง..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-sky-500">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+            </div>
+            <select id="super-ministry-filter" onchange="onSuperMinistryFilterChange()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer">
+              <option value="">1. ทุกกระทรวง / สังกัดหลัก</option>
+              <option value="กระทรวงการคลัง">กระทรวงการคลัง</option>
+              <option value="สำนักนายกรัฐมนตรี">สำนักนายกรัฐมนตรี</option>
+              <option value="กระทรวงกลาโหม">กระทรวงกลาโหม</option>
+              <option value="กระทรวงการต่างประเทศ">กระทรวงการต่างประเทศ</option>
+              <option value="กระทรวงการท่องเที่ยวและกีฬา">กระทรวงการท่องเที่ยวและกีฬา</option>
+              <option value="กระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์">กระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์</option>
+              <option value="กระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม">กระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม</option>
+              <option value="กระทรวงเกษตรและสหกรณ์">กระทรวงเกษตรและสหกรณ์</option>
+              <option value="กระทรวงคมนาคม">กระทรวงคมนาคม</option>
+              <option value="กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม">กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม</option>
+              <option value="กระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม">กระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม</option>
+              <option value="กระทรวงพลังงาน">กระทรวงพลังงาน</option>
+              <option value="กระทรวงพาณิชย์">กระทรวงพาณิชย์</option>
+              <option value="กระทรวงมหาดไทย">กระทรวงมหาดไทย</option>
+              <option value="กระทรวงยุติธรรม">กระทรวงยุติธรรม</option>
+              <option value="กระทรวงแรงงาน">กระทรวงแรงงาน</option>
+              <option value="กระทรวงวัฒนธรรม">กระทรวงวัฒนธรรม</option>
+              <option value="กระทรวงศึกษาธิการ">กระทรวงศึกษาธิการ</option>
+              <option value="กระทรวงสาธารณสุข">กระทรวงสาธารณสุข</option>
+              <option value="กระทรวงอุตสาหกรรม">กระทรวงอุตสาหกรรม</option>
+              <option value="หน่วยงานอิสระ / อื่นๆ">หน่วยงานอิสระ / อื่นๆ</option>
+            </select>
+            <select id="super-dept-level-filter" onchange="onSuperDeptLevelFilterChange()" class="hidden w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer">
+              <option value="">2. ทุกกรม / หน่วยงานหลัก</option>
+            </select>
+            <select id="super-div-level-filter" onchange="renderSuperDepartmentsList()" class="hidden sm:col-span-2 w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer">
+              <option value="">3. ทุกกอง / ศูนย์ / สำนัก</option>
+            </select>
           </div>
 
           <div id="super-depts-list" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden max-h-[540px] overflow-y-auto custom-scrollbar">
@@ -1194,9 +1226,41 @@
             <label class="form-label-col font-medium text-slate-700 text-xs sm:text-sm">
               หน่วยงาน / ความเร่งด่วน
             </label>
-            <div class="form-input-col grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="form-input-col grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label class="block text-[11px] font-medium text-slate-500 mb-1">หน่วยงานเจ้าของเรื่อง</label>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">กระทรวง / สังกัดหลัก</label>
+                <div class="flex items-center gap-1.5">
+                  <div class="relative flex items-center flex-1 min-w-0">
+                    <input type="text" id="form-full-ministry" list="ministry-options-list" placeholder="พิมพ์ค้นหา หรือพิมพ์เพิ่มกระทรวงใหม่..." class="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition">
+                    <button type="button" tabindex="-1" onclick="const i=document.getElementById('form-full-ministry');i?.focus();" class="absolute right-2 text-slate-400 hover:text-slate-600 p-1" title="แสดงรายการกระทรวง">
+                      <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                    </button>
+                  </div>
+                  <button type="button" onclick="const btn=this,inp=document.getElementById('form-full-ministry'),dl=document.getElementById('ministry-options-list'),v=(inp?.value||'').trim();if(!v){inp?.classList.remove('border-slate-300');inp?.classList.add('border-emerald-500','ring-2','ring-emerald-200','bg-emerald-50/40');if(inp)inp.placeholder='พิมพ์ชื่อกระทรวงใหม่ที่นี่...';inp?.focus();return;}inp?.classList.remove('border-emerald-500','ring-2','ring-emerald-200','bg-emerald-50/40');inp?.classList.add('border-slate-300');if(dl&&!Array.from(dl.options).some(o=>o.value===v)){const opt=document.createElement('option');opt.value=v;dl.appendChild(opt);}btn.innerHTML='<i class=\'fa-solid fa-check\'></i>';btn.className='px-2.5 py-2 rounded-xl bg-emerald-500 text-white border border-emerald-500 text-xs font-bold transition shrink-0';setTimeout(()=>{btn.innerHTML='<i class=\'fa-solid fa-plus\'></i>';btn.className='px-2.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition shrink-0';},2000);if(typeof showToast==='function')showToast('เพิ่มกระทรวง \"'+v+'\" แล้ว','success');" title="เพิ่มกระทรวงใหม่" class="px-2.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition shrink-0"><i class="fa-solid fa-plus"></i></button>
+                </div>
+                <datalist id="ministry-options-list">
+                  <option value="กระทรวงการคลัง"></option>
+                  <option value="กระทรวงศึกษาธิการ"></option>
+                  <option value="กระทรวงมหาดไทย"></option>
+                  <option value="กระทรวงสาธารณสุข"></option>
+                  <option value="กระทรวงยุติธรรม"></option>
+                  <option value="กระทรวงพาณิชย์"></option>
+                  <option value="กระทรวงเกษตรและสหกรณ์"></option>
+                  <option value="กระทรวงคมนาคม"></option>
+                  <option value="กระทรวงพลังงาน"></option>
+                  <option value="กระทรวงอุตสาหกรรม"></option>
+                  <option value="กระทรวงแรงงาน"></option>
+                  <option value="กระทรวงวัฒนธรรม"></option>
+                  <option value="กระทรวงการต่างประเทศ"></option>
+                  <option value="กระทรวงกลาโหม"></option>
+                  <option value="กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม"></option>
+                  <option value="กระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม"></option>
+                  <option value="สำนักนายกรัฐมนตรี"></option>
+                  <option value="หน่วยงานอิสระ / อื่นๆ"></option>
+                </datalist>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">กรม/สำนัก</label>
                 <select id="form-full-department" onfocus="this.dataset.prevValue = this.value" onchange="window.vayupakHandleDeptSelectChange(this)" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-sky-500">
                   <option value="__ADD_NEW_DEPT__">+ เพิ่มหน่วยงานเจ้าของเรื่องใหม่...</option>
                   <option value="สำนักงานปลัดกระทรวงการคลัง" selected>สำนักงานปลัดกระทรวงการคลัง</option>
@@ -1593,25 +1657,53 @@
                     }
                   }
                 }
-                function syncChannelAvailabilityForCategory(catName) {
+                function syncChannelAvailabilityForCategory(catName, subCatName) {
                   const list = (typeof allCategories !== 'undefined' && Array.isArray(allCategories))
                     ? allCategories
                     : (typeof superCatsCache !== 'undefined' && Array.isArray(superCatsCache) ? superCatsCache : []);
-                  const found = list.find(x => String(x.name || '').trim() === String(catName || '').trim());
-                  const spOnlyCats = new Set(['แต่งตั้งคณะกรรมการ', 'ฝึกอบรม/สัมมนา', 'หนังสือเวียนทั่วไป']);
-                  const allowVayupak = !spOnlyCats.has(String(catName || '').trim()) && (!found || found.show_vayupak !== false);
+                  const cName = String(catName || '').trim();
+                  const sName = String(subCatName !== undefined ? subCatName : (document.getElementById('form-full-sub-category')?.value || '')).trim();
+                  const found = list.find(x => String(x.name || '').trim() === cName);
+                  const spOnlyCats = new Set(['แต่งตั้งคณะกรรมการ', 'หนังสือเวียนทั่วไป']);
+                  const spOnlySubs = new Set(['แต่งตั้งคณะกรรมการ', 'ปาฐกถาผู้บริหารระดับสูง']);
+                  const vayupakOnlySubs = new Set([
+                    'ภาพอบรม/สัมมนา/เอกสารประกอบ', 'หลักสูตรฝึกอบรม/ทุน สพร.',
+                    'มติคณะรัฐมนตรี', 'ข่าวการประชุมคณะรัฐมนตรี',
+                    'ระเบียบ : กระทรวงการคลัง', 'ระเบียบ : สำนักนายกรัฐมนตรี', 'ระเบียบ  : หน่วยงานอื่น',
+                    'แถลงข่าว', 'ข่าวเศรษฐกิจประจำวัน'
+                  ]);
+
+                  const allowVayupak = !spOnlyCats.has(cName) && !spOnlySubs.has(sName) && (!found || found.show_vayupak !== false);
+                  const allowSp = !vayupakOnlySubs.has(sName) && (!found || found.show_sp !== false);
+
+                  const btnSp = document.getElementById('ch-btn-sp');
                   const btnBoth = document.getElementById('ch-btn-both');
                   const btnVay = document.getElementById('ch-btn-vayupak');
-                  [btnBoth, btnVay].forEach(btn => {
-                    if (!btn) return;
-                    btn.disabled = !allowVayupak;
-                    btn.classList.toggle('opacity-40', !allowVayupak);
-                    btn.classList.toggle('cursor-not-allowed', !allowVayupak);
-                    btn.title = allowVayupak ? '' : 'หมวดหมู่นี้ไม่ได้เปิดแสดงบนหน้า vayupak.net';
-                  });
+
+                  if (btnSp) {
+                    btnSp.disabled = !allowSp;
+                    btnSp.classList.toggle('opacity-40', !allowSp);
+                    btnSp.classList.toggle('cursor-not-allowed', !allowSp);
+                    btnSp.title = allowSp ? '' : 'หมวดหมู่ย่อยนี้ไม่ได้เปิดแสดงบนหน้า สป.กค.';
+                  }
+                  if (btnBoth) {
+                    const okBoth = allowSp && allowVayupak;
+                    btnBoth.disabled = !okBoth;
+                    btnBoth.classList.toggle('opacity-40', !okBoth);
+                    btnBoth.classList.toggle('cursor-not-allowed', !okBoth);
+                    btnBoth.title = okBoth ? '' : 'หมวดหมู่นี้ไม่รองรับการแสดงทั้ง 2 เว็บไซต์';
+                  }
+                  if (btnVay) {
+                    btnVay.disabled = !allowVayupak;
+                    btnVay.classList.toggle('opacity-40', !allowVayupak);
+                    btnVay.classList.toggle('cursor-not-allowed', !allowVayupak);
+                    btnVay.title = allowVayupak ? '' : 'หมวดหมู่นี้ไม่ได้เปิดแสดงบนหน้า vayupak.net';
+                  }
                   if (!allowVayupak) setPublishChannel('sp_only');
+                  else if (!allowSp) setPublishChannel('vayupak_only');
                 }
                 document.getElementById('form-full-category')?.addEventListener('change', (e) => syncChannelAvailabilityForCategory(e.target.value));
+                document.getElementById('form-full-sub-category')?.addEventListener('change', (e) => syncChannelAvailabilityForCategory(document.getElementById('form-full-category')?.value || '', e.target.value));
               </script>
 
               <p class="text-[11px] text-slate-500">
@@ -3554,13 +3646,100 @@
       superDocFiltersLoaded = false;
     }
 
+    const SUPER_DIVISIONS_SET = new Set([
+      'ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร',
+      'สำนักบริหารทรัพยากรบุคคล',
+      'สำนักบริหารกลาง',
+      'สำนักนโยบายและยุทธศาสตร์',
+      'สำนักตรวจสอบและประเมินผล',
+      'กลุ่มกฎหมาย',
+      'กลุ่มตรวจสอบภายใน',
+      'กลุ่มพัฒนาระบบบริหาร',
+      'กลุ่มสารนิเทศการคลัง',
+      'ศูนย์ปฏิบัติการต่อต้านการทุจริต',
+      'ส่วนตรวจสอบภายในระดับกระทรวง',
+      'กลุ่มพัฒนาบุคคล สป. กค.',
+      'สตก.'
+    ]);
+
+    function onSuperMinistryFilterChange() {
+      const minFilter = (document.getElementById('super-ministry-filter')?.value || '').trim();
+      const deptSel = document.getElementById('super-dept-level-filter');
+      const divSel = document.getElementById('super-div-level-filter');
+      if (divSel) {
+        divSel.innerHTML = '<option value="">3. ทุกกอง / ศูนย์ / สำนัก</option>';
+        divSel.classList.add('hidden');
+      }
+      if (deptSel) {
+        if (!minFilter) {
+          deptSel.innerHTML = '<option value="">2. ทุกกรม / หน่วยงานหลัก</option>';
+          deptSel.classList.add('hidden');
+        } else {
+          const getMin = (name) => (typeof window.vayupakGetMinistryForDept === 'function'
+            ? window.vayupakGetMinistryForDept(name)
+            : 'หน่วยงานอิสระ / อื่นๆ');
+          const topDepts = superDeptsCache.filter(d => getMin(d.name) === minFilter && !SUPER_DIVISIONS_SET.has((d.name || '').trim()));
+          deptSel.innerHTML = '<option value="">2. ทุกกรม / หน่วยงานหลัก</option>';
+          topDepts.forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d.name;
+            opt.textContent = d.name;
+            deptSel.appendChild(opt);
+          });
+          deptSel.classList.remove('hidden');
+        }
+      }
+      renderSuperDepartmentsList();
+    }
+
+    function onSuperDeptLevelFilterChange() {
+      const deptVal = (document.getElementById('super-dept-level-filter')?.value || '').trim();
+      const divSel = document.getElementById('super-div-level-filter');
+      if (divSel) {
+        if (deptVal === 'สำนักงานปลัดกระทรวงการคลัง') {
+          const divs = superDeptsCache.filter(d => SUPER_DIVISIONS_SET.has((d.name || '').trim()));
+          divSel.innerHTML = '<option value="">3. ทุกกอง / ศูนย์ / สำนัก</option>';
+          divs.forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d.name;
+            opt.textContent = d.name;
+            divSel.appendChild(opt);
+          });
+          divSel.classList.toggle('hidden', divs.length === 0);
+        } else {
+          divSel.innerHTML = '<option value="">3. ทุกกอง / ศูนย์ / สำนัก</option>';
+          divSel.classList.add('hidden');
+        }
+      }
+      renderSuperDepartmentsList();
+    }
+
     function renderSuperDepartmentsList() {
       const container = document.getElementById('super-depts-list');
       const countEl = document.getElementById('super-depts-count');
       const q = (document.getElementById('super-dept-search')?.value || '').trim().toLowerCase();
+      const minFilter = (document.getElementById('super-ministry-filter')?.value || '').trim();
+      const deptFilter = (document.getElementById('super-dept-level-filter')?.value || '').trim();
+      const divFilter = (document.getElementById('super-div-level-filter')?.value || '').trim();
       if (!container) return;
 
-      const list = superDeptsCache.filter(d => !q || (d.name || '').toLowerCase().includes(q));
+      const getMin = (name) => (typeof window.vayupakGetMinistryForDept === 'function'
+        ? window.vayupakGetMinistryForDept(name)
+        : 'หน่วยงานอิสระ / อื่นๆ');
+
+      const list = superDeptsCache.filter(d => {
+        const dName = (d.name || '').trim();
+        if (q && !dName.toLowerCase().includes(q)) return false;
+        if (minFilter && getMin(dName) !== minFilter) return false;
+        if (divFilter) return dName === divFilter;
+        if (deptFilter) {
+          if (deptFilter === 'สำนักงานปลัดกระทรวงการคลัง') {
+            return dName === deptFilter || SUPER_DIVISIONS_SET.has(dName);
+          }
+          return dName === deptFilter;
+        }
+        return true;
+      });
       if (countEl) countEl.textContent = `${superDeptsCache.length} หน่วยงาน`;
 
       if (list.length === 0) {
@@ -3568,13 +3747,50 @@
         return;
       }
 
-      container.innerHTML = list.map((d, idx) => {
+      const groups = new Map();
+      list.forEach(d => {
+        const m = getMin(d.name);
+        if (!groups.has(m)) groups.set(m, []);
+        groups.get(m).push(d);
+      });
+
+      const sortedMinistries = Array.from(groups.keys()).sort((a, b) => {
+        if (a === 'กระทรวงการคลัง') return -1;
+        if (b === 'กระทรวงการคลัง') return 1;
+        if (a === 'สำนักนายกรัฐมนตรี') return -1;
+        if (b === 'สำนักนายกรัฐมนตรี') return 1;
+        if (a === 'หน่วยงานอิสระ / อื่นๆ') return 1;
+        if (b === 'หน่วยงานอิสระ / อื่นๆ') return -1;
+        return a.localeCompare(b, 'th');
+      });
+
+      const SUPER_DIVISIONS = new Set([
+        'ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร',
+        'ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร สป.กค.',
+        'สำนักบริหารทรัพยากรบุคคล',
+        'สำนักบริหารทรัพยากรบุคคล สำนักงานปลัดกระทรวงการคลัง',
+        'สำนักงานปลัดกระทรวงการคลัง สำนักบริหารทรัพยากรบุคคล',
+        'สำนักบริหารกลาง',
+        'สำนักนโยบายและยุทธศาสตร์',
+        'สำนักตรวจสอบและประเมินผล',
+        'กลุ่มกฎหมาย',
+        'กลุ่มตรวจสอบภายใน',
+        'กลุ่มพัฒนาระบบบริหาร',
+        'กลุ่มสารนิเทศการคลัง',
+        'ศูนย์ปฏิบัติการต่อต้านการทุจริต',
+        'ส่วนตรวจสอบภายในระดับกระทรวง',
+        'กลุ่มพัฒนาบุคคล สป. กค.',
+        'สตก.',
+        'สบค.'
+      ]);
+
+      const renderDeptRow = (d, idxNum, extraClass = 'pl-7 pr-3.5 py-3 border-l-2 border-sky-200 ml-3') => {
         const isActive = d.publish !== false;
         const docCnt = Number(d.doc_count) || 0;
         return `
-          <div class="p-3.5 flex items-center justify-between gap-3 ${isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80 opacity-70'} transition">
+          <div class="${extraClass} flex items-center justify-between gap-3 ${isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80 opacity-70'} transition">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-8 h-8 rounded-lg ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-200 text-slate-500'} flex items-center justify-center font-bold text-xs shrink-0">${String(idx + 1).padStart(2, '0')}</div>
+              <div class="w-7 h-7 rounded-lg ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-200 text-slate-500'} flex items-center justify-center font-bold text-[11px] shrink-0">${String(idxNum).padStart(2, '0')}</div>
               <div class="min-w-0">
                 <div class="font-semibold text-slate-800 text-xs sm:text-sm truncate">${escapeHtml(d.name)}</div>
                 <div class="text-[11px] text-slate-400">เอกสารในระบบ: ${docCnt.toLocaleString()} รายการ</div>
@@ -3591,8 +3807,57 @@
                 <i class="fa-solid fa-trash-can text-[11px]"></i>
               </button>
             </div>
-          </div>
-        `;
+          </div>`;
+      };
+
+      let globalIdx = 0;
+      container.innerHTML = sortedMinistries.map((ministry, mIdx) => {
+        const items = groups.get(ministry) || [];
+        const isExpanded = Boolean(q || minFilter || ministry === 'กระทรวงการคลัง' || mIdx === 0);
+        const groupId = `super-min-group-${mIdx}`;
+        const headerHtml = `
+          <button type="button" onclick="const el=document.getElementById('${groupId}');const ic=this.querySelector('.min-chevron');if(el){el.classList.toggle('hidden');if(ic)ic.classList.toggle('rotate-180');}" class="w-full px-3.5 py-2.5 bg-slate-100/90 hover:bg-slate-200/70 border-y border-slate-200/80 flex items-center justify-between sticky top-0 z-10 transition text-left">
+            <span class="font-bold text-slate-800 text-xs flex items-center gap-2">
+              <i class="fa-solid fa-chevron-down min-chevron text-[10px] text-slate-500 transition-transform ${isExpanded ? '' : '-rotate-90'}"></i>
+              <i class="fa-solid fa-building-columns text-royal-600 text-[11px]"></i>
+              <span>${escapeHtml(ministry)}</span>
+            </span>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">${items.length} กรม/สำนัก</span>
+          </button>`;
+
+        let rowsHtml = '';
+        if (ministry === 'กระทรวงการคลัง') {
+          const divisions = items.filter(d => SUPER_DIVISIONS.has((d.name || '').trim()));
+          const topDepts = items.filter(d => !SUPER_DIVISIONS.has((d.name || '').trim()));
+          rowsHtml = topDepts.map(d => {
+            globalIdx += 1;
+            let html = renderDeptRow(d, globalIdx);
+            if ((d.name || '').trim() === 'สำนักงานปลัดกระทรวงการคลัง' && divisions.length > 0) {
+              const divGroupId = `super-div-group-${mIdx}`;
+              const divExpanded = Boolean(q);
+              html += `
+                <button type="button" onclick="const el=document.getElementById('${divGroupId}');const ic=this.querySelector('.div-chevron');if(el){el.classList.toggle('hidden');if(ic)ic.classList.toggle('rotate-180');}" class="w-full pl-10 pr-3.5 py-1.5 bg-sky-50/70 hover:bg-sky-100/60 border-l-2 border-sky-300 ml-3 flex items-center justify-between text-left transition">
+                  <span class="text-[11px] font-semibold text-sky-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-chevron-down div-chevron text-[9px] transition-transform ${divExpanded ? '' : '-rotate-90'}"></i>
+                    <span>กอง / ศูนย์ / สำนัก ภายใต้ สป.กค. (${divisions.length})</span>
+                  </span>
+                </button>
+                <div id="${divGroupId}" class="divide-y divide-slate-100 ${divExpanded ? '' : 'hidden'}">
+                  ${divisions.map(dv => { globalIdx += 1; return renderDeptRow(dv, globalIdx, 'pl-12 pr-3.5 py-2.5 border-l-2 border-indigo-200 ml-6'); }).join('')}
+                </div>`;
+            }
+            return html;
+          }).join('');
+          if (!topDepts.some(d => (d.name || '').trim() === 'สำนักงานปลัดกระทรวงการคลัง') && divisions.length > 0) {
+            rowsHtml += divisions.map(dv => { globalIdx += 1; return renderDeptRow(dv, globalIdx); }).join('');
+          }
+        } else {
+          rowsHtml = items.map(d => {
+            globalIdx += 1;
+            return renderDeptRow(d, globalIdx);
+          }).join('');
+        }
+        return `${headerHtml}<div id="${groupId}" class="divide-y divide-slate-100 ${isExpanded ? '' : 'hidden'}">${rowsHtml}</div>`;
       }).join('');
     }
 
@@ -4699,7 +4964,7 @@
     const SUB_CATEGORIES_MAP = {
       'ประกาศ/คำสั่ง': ['มติคณะรัฐมนตรี', 'ระเบียบ : กระทรวงการคลัง', 'คำสั่ง/ประกาศ/หนังสือเวียน', 'คำสั่งมอบหมายและมอบอำนาจ', 'ระเบียบ : สำนักนายกรัฐมนตรี', 'ระเบียบและข้อบังคับต่างๆ', 'ระเบียบ', 'กฎกระทรวงแบ่งส่วนราชการ พ.ศ.2551', 'ระเบียบ  : หน่วยงานอื่น', 'PDPA', 'กฎหมายไอซีที', 'รัฐธรรมนูญ พ.ศ.๒๕๕๐'],
       'แต่งตั้งคณะกรรมการ': ['แต่งตั้ง/โยกย้าย', 'เลื่อนตำแหน่ง/เงินเดือน', 'ค.ต.ป. ประจำกระทรวงการคลัง', 'ส่วนตรวจสอบภายในระดับกระทรวง', 'การบรรจุ แต่งตั้ง', 'แต่งตั้งคณะกรรมการ'],
-      'ฝึกอบรม/สัมมนา': ['หลักสูตรฝึกอบรมทั่วไป', 'ฝึกอบรม/สัมมนา', 'ฝึกอบรมด้าน ICT', 'ปาฐกถาผู้บริหารระดับสูง'],
+      'ฝึกอบรม/สัมมนา': ['หลักสูตรฝึกอบรมทั่วไป', 'ภาพอบรม/สัมมนา/เอกสารประกอบ', 'ฝึกอบรมด้าน ICT', 'ระเบียบและข้อบังคับต่างๆ', 'หลักสูตรฝึกอบรม/ทุน สพร.', 'ฝึกอบรม/สัมมนา', 'ปาฐกถาผู้บริหารระดับสูง'],
       'หนังสือเวียนทั่วไป': ['ทั่วไป', 'แถลงข่าว', 'ข่าวการประชุมคณะรัฐมนตรี', 'แบบฟอร์มสหกรณ์ออมทรัพย์กระทรวงการคลัง', 'แบบรายงานผลการประเมินตนเอง', 'หนังสือเวียน', 'แบบฟอร์ม', 'ข่าวเศรษฐกิจประจำวัน', 'สมุดโทรศัพท์']
     };
     window.SUB_CATEGORIES_MAP = SUB_CATEGORIES_MAP;
