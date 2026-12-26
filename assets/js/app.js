@@ -557,7 +557,7 @@ let smallDeptsParam = '';
 
 function getEffectiveDepartmentParam() {
   if (currentDept === '__SMALL_OTHERS__') {
-    return '__SMALL_OTHERS__';
+    return smallDeptsParam || '__SMALL_OTHERS__';
   }
   if (currentDept === '__UNSPECIFIED__' || currentDept === '__OTHERS__') {
     return '__UNSPECIFIED__';
