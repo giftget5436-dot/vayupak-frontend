@@ -657,6 +657,12 @@
         item.textContent = o.label;
         item.onmousedown = (e) => {
           e.preventDefault();
+          if (!Array.from(selectEl.options).some(opt => opt.value === o.value)) {
+            const newOpt = document.createElement('option');
+            newOpt.value = o.value;
+            newOpt.textContent = o.label || o.value;
+            selectEl.appendChild(newOpt);
+          }
           selectEl.value = o.value;
           selectEl.dataset.prevValue = o.value;
           selectEl.dispatchEvent(new Event('change', { bubbles: true }));
@@ -838,6 +844,15 @@
             item.textContent = val;
             item.onmousedown = (e) => {
               e.preventDefault();
+              if (minInput.value !== val) {
+                const deptSel = document.getElementById('form-full-department');
+                if (deptSel) {
+                  deptSel.value = '';
+                  deptSel.dataset.prevValue = '';
+                  const deptInp = deptSel.parentNode?.querySelector('.vayupak-dept-input');
+                  if (deptInp) deptInp.value = '';
+                }
+              }
               minInput.value = val;
               listEl.classList.add('hidden');
             };

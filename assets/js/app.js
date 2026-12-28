@@ -705,6 +705,7 @@ const DEPT_DIVISION_MAP = {
 };
 
 let deptCascadeBound = false;
+let cascadeMinGroups = new Map();
 function initDeptCascade(mergedMap) {
   const wrapper = document.getElementById('dept-cascade-wrapper');
   const btn = document.getElementById('dept-cascade-btn');
@@ -729,6 +730,8 @@ function initDeptCascade(mergedMap) {
     }));
     if (opts.length > 0) minGroups.set(mName, opts);
   });
+
+  cascadeMinGroups = minGroups;
 
   const prevMin = minSel.value;
   minSel.innerHTML = '<option value="">-- เลือกกระทรวง --</option>';
@@ -794,7 +797,7 @@ function initDeptCascade(mergedMap) {
         panel.classList.add('hidden');
         return;
       }
-      const opts = (minGroups.get(m) || []).filter(o => !allDivisions.has(o.value));
+      const opts = (cascadeMinGroups.get(m) || []).filter(o => !allDivisions.has(o.value));
       deptSel.innerHTML = '<option value="">-- เลือกกรม / หน่วยงาน --</option>';
       opts.forEach(o => {
         const opt = document.createElement('option');

@@ -258,8 +258,8 @@ header('Pragma: no-cache');
             <option value="all">ทุกหน่วยงาน</option>
           </select>
           <div id="dept-cascade-wrapper" class="relative inline-block">
-            <button type="button" id="dept-cascade-btn" class="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-md border border-slate-300 focus:outline-none focus:border-[#1a4999] cursor-pointer font-medium transition max-w-[210px] flex items-center gap-1.5 text-xs sm:text-sm">
-              <span id="dept-cascade-label" class="truncate">ทุกหน่วยงาน</span>
+            <button type="button" id="dept-cascade-btn" class="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-md border border-slate-300 focus:outline-none focus:border-[#1a4999] cursor-pointer font-medium transition flex items-center gap-1.5">
+              <span id="dept-cascade-label">หน่วยงาน: ทุกหน่วยงาน</span>
               <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 shrink-0"></i>
             </button>
             <div id="dept-cascade-panel" class="hidden absolute left-0 top-full mt-1.5 w-72 sm:w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-50 p-3 space-y-2.5 text-xs">
