@@ -2226,7 +2226,6 @@
     function getPendingDocs() {
       return documents.filter(d => {
         if (d.approval_status !== 'pending') return false;
-        if (Number(d.id) < 16250 && d.requires_approval !== true) return false;
         return isDocInDirectorDept(d);
       });
     }
@@ -2446,13 +2445,15 @@
 
       try {
         const deptParam = `&uploader_department=${encodeURIComponent(directorCurrentDept)}`;
-        const [pendingRes, approvedRes] = await Promise.all([
-          fetch(`${window.VAYUPAK_API_BASE}/documents?page=1&limit=100&approval_status=pending|revision${deptParam}`, { headers: window.vayupakAuthHeaders() }),
+        const [pendingRes, revisionRes, approvedRes] = await Promise.all([
+          fetch(`${window.VAYUPAK_API_BASE}/documents?page=1&limit=100&approval_status=pending${deptParam}`, { headers: window.vayupakAuthHeaders() }),
+          fetch(`${window.VAYUPAK_API_BASE}/documents?page=1&limit=100&approval_status=revision${deptParam}`, { headers: window.vayupakAuthHeaders() }),
           fetch(`${window.VAYUPAK_API_BASE}/documents?page=1&limit=100${deptParam}`, { headers: window.vayupakAuthHeaders() })
         ]);
         const pendingJson = pendingRes.ok ? await pendingRes.json() : { data: [] };
+        const revisionJson = revisionRes.ok ? await revisionRes.json() : { data: [] };
         const approvedJson = approvedRes.ok ? await approvedRes.json() : { data: [] };
-        const mergedRaw = [...(pendingJson.data || []), ...(approvedJson.data || [])];
+        const mergedRaw = [...(pendingJson.data || []), ...(revisionJson.data || []), ...(approvedJson.data || [])];
         const seen = new Set();
         documents = mergedRaw
           .filter(d => {
@@ -4308,6 +4309,9 @@
     document.addEventListener('DOMContentLoaded', () => {
       loadDirAccountProfile();
       initApprovalData();
+      setTimeout(() => {
+        if (typeof renderPendingCards === 'function') renderPendingCards();
+      }, 800);
     });
 
     window.addEventListener('vayupak:auth-ready', (e) => {
@@ -4316,6 +4320,8 @@
       const nextDept = u && u.department ? String(u.department).trim() : (u && u.role === 'superadmin' ? 'สำนักบริหารทรัพยากรบุคคล' : '');
       if (nextDept !== String(directorCurrentDept || '').trim()) {
         initApprovalData(false);
+      } else if (typeof renderPendingCards === 'function') {
+        renderPendingCards();
       }
     });
 

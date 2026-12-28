@@ -37,7 +37,7 @@
   try {
     const cachedUser = sessionStorage.getItem('vayupak_auth_user');
     if (cachedUser) window.vayupakAuthUser = JSON.parse(cachedUser);
-  } catch (e) {}
+  } catch (e) { }
 
   function redirectToLogin() {
     ['vayupak_auth_token', 'vayupak_auth_user'].forEach(k => sessionStorage.removeItem(k));
@@ -524,6 +524,14 @@
         'กรมโรงงานอุตสาหกรรม', 'กรมส่งเสริมอุตสาหกรรม', 'กรมอุตสาหกรรมพื้นฐานและการเหมืองแร่',
         'สำนักงานคณะกรรมการอ้อยและน้ำตาลทราย', 'สำนักงานมาตรฐานผลิตภัณฑ์อุตสาหกรรม',
         'สำนักงานเศรษฐกิจอุตสาหกรรม'
+      ]),
+      'หน่วยงานอิสระ / อื่นๆ': new Set([
+        'สำนักงาน ป.ป.ช.', 'สำนักงานผู้ตรวจการแผ่นดิน', 'สำนักงานคณะกรรมการการเลือกตั้ง',
+        'สำนักงานคณะกรรมการสิทธิมนุษยชนแห่งชาติ', 'สำนักงานการตรวจเงินแผ่นดิน',
+        'ศาลรัฐธรรมนูญ', 'ศาลยุติธรรม', 'ศาลปกครอง', 'สำนักงานอัยการสูงสุด',
+        'สำนักงานเลขาธิการวุฒิสภา', 'สำนักงานเลขาธิการสภาผู้แทนราษฎร',
+        'สถาบันพระปกเกล้า', 'สภากาชาดไทย', 'สำนักงานพระพุทธศาสนาแห่งชาติ',
+        'สำนักงานราชบัณฑิตยสภา', 'สำนักงาน กสทช.'
       ])
     };
 
@@ -546,7 +554,20 @@
         .filter(o => o.value && o.value !== '__ADD_NEW_DEPT__')
         .map(o => ({ value: o.value, label: (o.textContent || o.value).trim() }));
       const selectedMin = (document.getElementById('form-full-ministry')?.value || '').trim();
-      if (!selectedMin || selectedMin === 'หน่วยงานอิสระ / อื่นๆ') return allOpts;
+      if (!selectedMin) return allOpts;
+      if (selectedMin === 'หน่วยงานอิสระ / อื่นๆ') {
+        const mappedSet = MINISTRY_DEPT_MAP[selectedMin];
+        const independentOpts = allOpts.filter(o =>
+          mappedSet.has(o.value) || window.vayupakGetMinistryForDept(o.value) === 'หน่วยงานอิสระ / อื่นๆ'
+        );
+        const existingVals = new Set(independentOpts.map(o => o.value));
+        mappedSet.forEach(name => {
+          if (!existingVals.has(name)) {
+            independentOpts.push({ value: name, label: name });
+          }
+        });
+        return independentOpts;
+      }
       const mappedSet = MINISTRY_DEPT_MAP[selectedMin];
       if (mappedSet) {
         const matched = allOpts.filter(o => mappedSet.has(o.value));
@@ -643,10 +664,10 @@
 
       const filtered = q
         ? opts.filter(o =>
-            o.label.toLowerCase().includes(q) ||
-            o.value.toLowerCase().includes(q) ||
-            (aliasMatched && o.value === aliasMatched)
-          )
+          o.label.toLowerCase().includes(q) ||
+          o.value.toLowerCase().includes(q) ||
+          (aliasMatched && o.value === aliasMatched)
+        )
         : opts;
 
       listEl.innerHTML = '';
@@ -734,7 +755,7 @@
               showToast(`AI แนะนำสังกัด: ${minName}`, 'info');
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }, 700);
     };
 
@@ -821,6 +842,15 @@
     // Enhance #form-full-ministry with the exact same custom combobox dropdown
     const minInput = document.getElementById('form-full-ministry');
     const minDatalist = document.getElementById('ministry-options-list');
+    const syncDeptVisibility = () => {
+      if (!deptSelect || !deptSelect.parentNode || !minInput) return;
+      if (minInput.value.trim()) {
+        deptSelect.parentNode.classList.remove('hidden');
+      } else {
+        deptSelect.parentNode.classList.add('hidden');
+      }
+    };
+    syncDeptVisibility();
     if (minInput && minDatalist && minInput.dataset.vayupakMinReady !== '1') {
       minInput.dataset.vayupakMinReady = '1';
       minInput.removeAttribute('list');
@@ -855,6 +885,7 @@
               }
               minInput.value = val;
               listEl.classList.add('hidden');
+              syncDeptVisibility();
             };
             listEl.appendChild(item);
           });
@@ -880,7 +911,17 @@
         };
 
         minInput.addEventListener('focus', () => renderMinList(''));
-        minInput.addEventListener('input', () => renderMinList(minInput.value));
+        minInput.addEventListener('input', () => {
+          const deptSel = document.getElementById('form-full-department');
+          if (deptSel) {
+            deptSel.value = '';
+            deptSel.dataset.prevValue = '';
+            const deptInp = deptSel.parentNode?.querySelector('.vayupak-dept-input');
+            if (deptInp) deptInp.value = '';
+          }
+          renderMinList(minInput.value);
+          syncDeptVisibility();
+        });
         minInput.addEventListener('blur', () => setTimeout(() => listEl.classList.add('hidden'), 150));
         const chevBtn = relWrap.querySelector('button');
         if (chevBtn) {
@@ -1086,7 +1127,7 @@
         selectEl.value = defaultOpt;
         selectEl.dataset.prevValue = defaultOpt;
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   if (document.readyState === 'loading') {
@@ -1168,7 +1209,7 @@
           checkLiveMatch();
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     const checkLiveMatch = () => {
       const val = (inputEl?.value || '').trim();
@@ -1300,7 +1341,7 @@
       fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` }
-      }).catch(() => {});
+      }).catch(() => { });
     }
     redirectToLogin();
   };
@@ -1316,7 +1357,7 @@
     const isOwnerByName = Boolean(
       doc.uploader_name &&
       (((user.name || user.full_name) && String(doc.uploader_name).trim() === String(user.name || user.full_name).trim()) ||
-       (user.username && String(doc.uploader_name).trim() === String(user.username).trim()))
+        (user.username && String(doc.uploader_name).trim() === String(user.username).trim()))
     );
     const ownerDept = (doc.uploader_department && String(doc.uploader_department).trim())
       || (!creatorId && doc.department ? String(doc.department).trim() : '');
@@ -1536,7 +1577,7 @@
       userLogs.unshift(entry);
       if (userLogs.length > 200) userLogs = userLogs.slice(0, 200);
       localStorage.setItem(storageKey, JSON.stringify(userLogs));
-    } catch (e) {}
+    } catch (e) { }
   };
 
   window.vayupakGetUserActivityLogs = function () {
@@ -2065,7 +2106,7 @@
       const isHidden = wrap.classList.toggle('hidden');
       if (isHidden) {
         dp.value = '';
-        try { if (typeof window.onDocDatePicked === 'function') window.onDocDatePicked(''); } catch (_) {}
+        try { if (typeof window.onDocDatePicked === 'function') window.onDocDatePicked(''); } catch (_) { }
         const thInp = document.getElementById('form-full-date-th');
         if (thInp) thInp.value = '-';
         const badge = document.getElementById('form-full-date-th-badge');
