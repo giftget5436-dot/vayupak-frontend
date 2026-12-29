@@ -224,7 +224,7 @@
 
         <div class="my-2 mx-1 border-t border-slate-100"></div>
 
-        <a href="index.php" target="_blank" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition text-left group text-slate-700">
+        <a href="https://circular.vayupak.net/vayupak/index" target="_blank" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition text-left group text-slate-700">
           <div class="flex items-center gap-3">
             <span class="w-5 flex items-center justify-center text-slate-500 text-base"><i class="fa-solid fa-landmark"></i></span>
             <span class="font-doc text-[13px]">หน้าหลักเว็บไซต์ (สป.กค.)</span>
@@ -232,7 +232,7 @@
           <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i>
         </a>
 
-        <a href="circular.php" target="_blank" rel="noopener noreferrer" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition text-left group text-emerald-700 hover:bg-emerald-50">
+        <a href="https://circular.vayupak.net/vayupak/circular" target="_blank" rel="noopener noreferrer" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition text-left group text-emerald-700 hover:bg-emerald-50">
           <div class="flex items-center gap-3">
             <span class="w-5 flex items-center justify-center text-emerald-600 text-base"><i class="fa-solid fa-globe"></i></span>
             <span class="font-doc text-[13px] font-medium">หน้าหนังสือเวียน (vayupak.net)</span>
