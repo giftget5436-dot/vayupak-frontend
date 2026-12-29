@@ -1,5 +1,5 @@
 <?php
-// api-proxy.php — Reverse proxy สำหรับส่งต่อ /vayupak/api/* ไปยัง Node.js Backend (127.0.0.1:3000)
+// api-proxy.php — Reverse proxy สำหรับส่งต่อ /vayupak/api/* ไปยัง Node.js Backend (BACKEND_API_URL หรือ default 127.0.0.1:3000)
 // ทำให้เครื่องภายนอกเข้าใช้งานได้ครบทุกฟีเจอร์ (ดูเอกสาร, พรีวิว/ดาวน์โหลด PDF, เข้าสู่ระบบ, แก้ไข, อัปโหลด) ผ่านพอร์ต 80 พอร์ตเดียว
 
 set_time_limit(180);
@@ -12,7 +12,8 @@ if (!preg_match('#/api(/.*|\?.*)?$#', $requestUri, $matches)) {
     exit;
 }
 
-$targetUrl = 'http://127.0.0.1:3000/api' . ($matches[1] ?? '');
+$backendBase = rtrim(getenv('BACKEND_API_URL') ?: 'http://127.0.0.1:3000/api', '/');
+$targetUrl = $backendBase . ($matches[1] ?? '');
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
 // Collect incoming headers

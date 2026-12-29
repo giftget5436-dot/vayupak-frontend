@@ -1861,6 +1861,11 @@
       <form onsubmit="event.preventDefault(); saveSuperDept();" class="p-5 space-y-4 text-xs">
         <input type="hidden" id="super-dept-edit-id" value="">
         <div>
+          <label class="block font-semibold text-slate-700 mb-1">สังกัดกระทรวง <span class="text-slate-400 font-normal">(เลือกหรือพิมพ์เพิ่มใหม่)</span></label>
+          <input type="text" id="super-dept-ministry" list="super-dept-ministry-list" placeholder="เช่น กระทรวงการคลัง" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-sky-500">
+          <datalist id="super-dept-ministry-list"></datalist>
+        </div>
+        <div>
           <label class="block font-semibold text-slate-700 mb-1">ชื่อสำนัก / กอง <span class="text-rose-500">*</span></label>
           <input type="text" id="super-dept-name" required placeholder="เช่น สำนักบริหารกลาง" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-sky-500">
           <div id="super-dept-match-hint" class="hidden mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] text-amber-950 flex items-start gap-2"></div>
@@ -3991,7 +3996,16 @@
       document.getElementById('super-dept-edit-id').value = dept ? dept.id : '';
       document.getElementById('super-dept-modal-title').textContent = dept ? 'แก้ไขชื่อสำนัก / กอง' : 'เพิ่มสำนัก / กองใหม่';
       const nameInput = document.getElementById('super-dept-name');
+      const ministryInput = document.getElementById('super-dept-ministry');
+      const ministryList = document.getElementById('super-dept-ministry-list');
       const hintBox = document.getElementById('super-dept-match-hint');
+      if (ministryList) {
+        const defaultMinistries = ['กระทรวงการคลัง', 'สำนักนายกรัฐมนตรี', 'กระทรวงกลาโหม', 'กระทรวงการต่างประเทศ', 'กระทรวงการท่องเที่ยวและกีฬา', 'กระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์', 'กระทรวงการอุดมศึกษา วิทยาศาสตร์ วิจัยและนวัตกรรม', 'กระทรวงเกษตรและสหกรณ์', 'กระทรวงคมนาคม', 'กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม', 'กระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม', 'กระทรวงพลังงาน', 'กระทรวงพาณิชย์', 'กระทรวงมหาดไทย', 'กระทรวงยุติธรรม', 'กระทรวงแรงงาน', 'กระทรวงวัฒนธรรม', 'กระทรวงศึกษาธิการ', 'กระทรวงสาธารณสุข', 'กระทรวงอุตสาหกรรม'];
+        const existingMinistries = superDeptsCache.map(d => (d.ministry || '').trim()).filter(Boolean);
+        const allMinistries = Array.from(new Set([...defaultMinistries, ...existingMinistries]));
+        ministryList.innerHTML = allMinistries.map(m => `<option value="${escapeHtml(m)}"></option>`).join('');
+      }
+      if (ministryInput) ministryInput.value = dept ? (dept.ministry || '') : '';
       if (nameInput) nameInput.value = dept ? (dept.name || '') : '';
       document.getElementById('super-dept-publish').checked = dept ? (dept.publish !== false) : true;
 
@@ -4025,6 +4039,7 @@
     async function saveSuperDept() {
       const id = document.getElementById('super-dept-edit-id').value.trim();
       const name = document.getElementById('super-dept-name').value.trim();
+      const ministry = (document.getElementById('super-dept-ministry')?.value || '').trim();
       const publish = document.getElementById('super-dept-publish').checked;
       if (!name) return;
 
@@ -4034,7 +4049,7 @@
         const res = await fetch(url, {
           method: id ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ name, publish })
+          body: JSON.stringify({ name, ministry: ministry || null, publish })
         });
         const json = await res.json();
         if (!res.ok || !json.success) throw new Error(json.message || 'ไม่สามารถบันทึกสำนัก/กองได้');
